@@ -171,11 +171,12 @@ const brass=new T.MeshPhongMaterial({color:0xb08042,specular:0x9c7342,shininess:
 const leather=new T.MeshPhongMaterial({color:0x361818,specular:0x745346,shininess:16})
 const swatches=new Map([[oak,wood],[stone,ashlar],[gold,brass]])
 const batches=new Map()
+let doorCapture=null
 function mesh(g,m,x,y,z,parent){
  m=swatches.get(m)||m
  if(typeof m==='number'){const key=m;m=new T.MeshPhongMaterial({color:m,shininess:18});swatches.set(key,m)}
  const o=new T.Mesh(g,m);o.position.set(x,y,z)
- if(parent)parent.add(o)
+ if(parent||doorCapture)(parent||doorCapture).add(o)
  else{const k=m;if(!batches.has(k))batches.set(k,[m,[]]);batches.get(k)[1].push(o)}
  return o
 }
@@ -252,7 +253,7 @@ for(const [x,z,w,d] of [[3,.65,2,2],[3,3.35,2,2],[3,2,1.6,1.6],[-3,1,4,4],[0,-6,
 
 
 
-box(0,-.11,0,12,.2,16,tiles);box(0,5,8,12,10,.3,oak);box(0,10,0,12,.2,16,ink)
+box(0,-.11,0,12,.2,16,tiles);for(const side of [-1,1])box(side*3.84,5,8,4.32,10,.3,oak);box(0,6.725,8,3.36,6.55,.3,oak);box(0,10,0,12,.2,16,ink)
 for(let z of [-4,0,4])box(0,0,z,3,.012,4,rug)
 
 // Cut an opening through the end wall, with deep stone reveals and real mullions.
@@ -797,8 +798,25 @@ function drawer(x,y){
 }
 const aged=surface('m0',[1,2],0x996e56,.009)
 
-box(0,1.86,7.74,3.65,3.72,.18,ink)
+const doorLeaves=[],doorDial=new T.Group();
+let doorElapsed=-1,doorUnlocked=false;
+function compactDoor(group){
+ const parts=new Map();
+ for(const obj of [...group.children]){
+  obj.updateMatrix();const g=obj.geometry.clone().applyMatrix4(obj.matrix);
+  if(!parts.has(obj.material))parts.set(obj.material,[]);
+  parts.get(obj.material).push(g);group.remove(obj);
+ }
+ for(const [mat,geos] of parts)group.add(new T.Mesh(mergeGeometries(geos),mat));
+}
+function finishDoorLeaf(side,leaf){
+ compactDoor(leaf);
+ for(const obj of leaf.children)obj.position.set(-side*1.55,0,-7.57);
+ leaf.position.set(side*1.55,0,7.57);
+ scene.add(leaf);doorLeaves.push({side,leaf});
+}
 for(const side of [-1,1]){
+ const leaf=new T.Group();doorCapture=leaf;
  const x=side*.782
  box(x,1.72,7.57,1.54,3.44,.16,oak)
  for(const [h,y] of [[.72,.54],[1.85,2.18]]){
@@ -815,6 +833,7 @@ for(const side of [-1,1]){
  box(side*.206,1.31,7.405,.14,.335,.06,ink)
  bead(side*.206,1.39,7.327,.065)
  ring(side*.206,1.28,7.29,.112,.021,gold)
+ doorCapture=null;finishDoorLeaf(side,leaf);
  for(const dx of [-.084,.084]){
   const px=side*1.765+dx
   rod([px,0,7.45],[px,3.45,7.45],.113,oak)
@@ -873,6 +892,7 @@ for(const side of [-1,1]){
  lamp.position.set(lx,2.29,6.66);scene.add(lamp)
 }
 for(const [y,w] of [[3.44,3.92],[3.61,4.05],[3.73,4.18]])box(0,y,7.52,w,.14,.61,oak)
+doorCapture=doorDial;
 for(const r of [.38,.43,.635,.665])ring(0,2.32,7.323,r,.013,gold)
 for(let i=0;i<32;i++){
  const a=tau*i/32,pt=(r,t)=>[r*Math.cos(t),2.32+r*Math.sin(t),7.315]
@@ -880,6 +900,7 @@ for(let i=0;i<32;i++){
  if(i%4===0)for(const k of [-1,1])rod(pt(.37,a),pt(.092,a+k*pi/8),.013,gold)
 }
 bead(0,2.32,7.307,.088)
+doorCapture=null;compactDoor(doorDial);scene.add(doorDial);
 // Brass forks on a velvet-lined wand rest, clear of the star atlas.
 const rest=new T.Vector3(-.285,1.15,-5.505)
 box(-.1,1.016,rest.z,.74,.048,.126,aged)
@@ -935,13 +956,33 @@ for(let j=0;j<12;j++){
 }
 for(const r of [.395,.67])ring(0,0,0,r,.006,starlight,dialStars)
 dialStars.visible=false
+doorStarsInit();
+function doorStarsInit(){
+ doorDial.add(dialStars);
+ doorLeaves[0].leaf.updateMatrixWorld(true);doorDial.updateMatrixWorld(true);
+ doorLeaves[0].leaf.attach(doorDial);
+}
+function animateDoor(dt){
+ if(doorElapsed<0||doorUnlocked)return;
+ doorElapsed+=dt;
+ const spin=Math.min(1,doorElapsed/3);
+ dialStars.rotation.z=tau*spin;
+ const p=Math.min(1,Math.max(0,(doorElapsed-3)/2)),ease=p*p*(3-2*p);
+ for(const {side,leaf} of doorLeaves)leaf.rotation.y=side*pi*.5*ease;
+ if(p>=1)doorUnlocked=true;
+}
+function doorRoomUpdate(){
+ const z=camera.getWorldPosition(new T.Vector3()).z;
+ const id=!upper&&!stair&&z>=10.25?'observatory':'library';
+ if(document.body.dataset.room!==id){document.body.dataset.room=id;window.dispatchEvent(new CustomEvent('library-room-change',{detail:{roomId:id}}));}
+}
+
 function enchant(p,drawer){
  if(drawer){toggleObject(drawer,true);return}
  const item=nearby(p,true)
  if(item){toggleObject(item,true);return}
  if(p.z>7.17&&Math.hypot(p.x,p.y-2.32)<.76){
-  dialStars.visible=!dialStars.visible
-  if(dialStars.visible)for(const c of candles)if(!c.visible)c.userData.cooldown=0
+  if(doorElapsed<0){doorElapsed=0;dialStars.visible=true;for(const c of candles)if(!c.visible)c.userData.cooldown=0}
  }
  if(p.x>4.23&&Math.abs(p.z-2)<1.91&&p.y<3.13){
   const blue=!flames.uniforms.blue.value
@@ -959,6 +1000,33 @@ function touchAt(p){
  }
  return null
 }
+
+// Passage and first observatory prototype.
+box(0,-.11,10.05,3.36,.2,4.3,tiles);
+for(const side of [-1,1])box(side*1.66,1.73,10.05,.32,3.48,4.3,stone);
+box(0,3.55,10.05,3.65,.3,4.3,stone);
+mesh(new T.CylinderGeometry(5,5,.2,64),tiles,0,-.11,16);
+const dome=new T.MeshPhongMaterial({color:0x172c49,side:T.BackSide,emissive:0x0b162a,shininess:12});
+mesh(new T.SphereGeometry(5,48,24,0,tau,0,pi/2),dome,0,4.25,16);
+for(let j=0;j<48;j++){
+ const a=j*tau/48,x=5*Math.cos(a),z=16+5*Math.sin(a);
+ if(z<16&&Math.abs(x)<1.78)continue;
+ const wall=box(x,2.12,z,.75,4.25,.28,stone);wall.rotation.y=pi/2-a;
+ if(j%4===0)rod([x*.95,0,16+(z-16)*.95],[x*.95,4.25,16+(z-16)*.95],.09,gold);
+}
+const observatorySky=new T.MeshBasicMaterial({color:0xb8dfff});
+for(let j=0;j<96;j++){
+ const a=j*2.39996323,h=(j+.5)/96,r=Math.sqrt(1-h*h)*4.94;
+ mesh(new T.SphereGeometry(.018+(j%5)*.005,6,4),observatorySky,r*Math.cos(a),4.25+4.94*h,16+r*Math.sin(a));
+}
+const obsLight=new T.PointLight(0x88afff,43,14);obsLight.position.set(0,5.4,16);scene.add(obsLight);
+const passageLight=new T.PointLight(0xffbb77,12,8);passageLight.position.set(0,2.9,9.8);scene.add(passageLight);
+for(let j=0;j<3;j++){const a=j*tau/3;rod([1.6+.62*Math.cos(a),.02,16.2+.62*Math.sin(a)],[1.6,1.35,16.2],.045,oak);}
+rod([1.6,1.25,16.2],[1.6,1.67,16.2],.10,gold);
+rod([1.6,1.25,16.9],[1.6,2.28,15.5],.14,brass);
+rod([1.6,2.21,15.59],[1.6,2.32,15.44],.19,gold);
+rod([1.6,1.23,16.93],[1.6,1.35,16.77],.075,ink);
+
 const solids=[]
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
@@ -972,10 +1040,11 @@ let upper=false, stair=null
 const lead=1.55, arc=radius*sweep, total=lead+arc+1.94
 function clearance(x,z){
  if(upper)return Math.min(4.59-Math.abs(x),7.33-Math.abs(z),Math.max(Math.abs(x)-4.22,z-6.42))
- return Math.min(4.72-Math.abs(x),7.37-Math.abs(z),Math.max(1.36-Math.abs(x),6.57-z),6.98-z,
+ const base=Math.min(4.72-Math.abs(x),7.37-Math.abs(z),Math.max(1.36-Math.abs(x),6.57-z),6.98-z,
   Math.hypot(x-cx,z-1)-1.48,
   Math.max(Math.abs(x)-2.56,Math.abs(z+6)-.83),
   Math.max(2.05-x,Math.abs(z-2)-2.08))
+ return doorUnlocked?Math.max(base,Math.min(1.23-Math.abs(x),z-6.43,12.25-z),Math.min(4.65-Math.hypot(x,z-16),Math.hypot(x-1.6,z-16.2)-.95)):base
 }
 function place(x,y,z){
  camera.getWorldPosition(eyePos)
@@ -1131,6 +1200,16 @@ function selectRow(hit){
  try{localStorage.setItem('library.settings',JSON.stringify({mode,lightning,sound}))}catch{}
 }
 let spinning=false
+function roomTeleportAllowed(origin,dest){
+ if(upper)return true;
+ for(const z of [7.85,11.25]){
+  if((origin.z-z)*(dest.z-z)<0){
+   const x=origin.x+(dest.x-origin.x)*(z-origin.z)/(dest.z-origin.z);
+   if(!doorUnlocked||Math.abs(x)>1.25)return false;
+  }
+ }
+ return true;
+}
 function target(){
  if(panel.visible)return ray.intersectObject(panel,false)[0]||null
  if(stair)return null
@@ -1140,7 +1219,7 @@ function target(){
  if(ray.ray.intersectsSphere(new T.Sphere(orb.position,.48))&&ray.ray.origin.distanceTo(orb.position)<5)return orb
  if(mode==="Walk")return null
  const v=ray.ray.intersectPlane(floor,new T.Vector3())
- return v&&clearance(v.x,v.z)>=0?v:null
+ return v&&clearance(v.x,v.z)>=0&&roomTeleportAllowed(ray.ray.origin,v)?v:null
 }
 function act(v){
  if(panel.visible){selectRow(v);return}
@@ -1364,7 +1443,7 @@ function cast(aim){
  const origin=wand.localToWorld(new T.Vector3(0,0,-.544))
  // The tracked arm can reach through the glass. Start on the inside even at full reach.
  if(origin.z<=-7.94&&Math.abs(origin.x)<=3.8&&origin.y>=.85&&origin.y<=8.45)origin.z=-7.93
- const colliders=[glass,upperGlass,...drawerParts,...globes.map(g=>g.ball),...solids]
+ const colliders=[glass,upperGlass,...drawerParts,...globes.map(g=>g.ball),...doorLeaves.flatMap(d=>d.leaf.children.filter(o=>o.isMesh)),...doorDial.children.filter(o=>o.isMesh),...solids]
  const targetPoint=aim?new T.Raycaster(aim.origin,aim.direction,0,23).intersectObjects(colliders,false)[0]?.point:null
  const dir=aim?(targetPoint||aim.at(12,new T.Vector3())).sub(origin).normalize():wand.getWorldDirection(new T.Vector3()).negate()
  if(aim){
@@ -1549,6 +1628,6 @@ renderer.setAnimationLoop(ms=>{
  previousFrame=t
  fly(frameDt);slideCards(frameDt)
  for(const g of globes)if(g.active)g.ball.rotation.y+=g.rate*frameDt*(g.lit?2.5:1)
- if(dialStars.visible)dialStars.rotation.z+=frameDt*.45
+ animateDoor(frameDt);doorRoomUpdate()
  renderer.render(scene,camera)
 })
