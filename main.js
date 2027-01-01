@@ -22,6 +22,40 @@ const ashlar=surface('m1',[3,3],0xb9b3aa,.05)
 const spines=surface('m3',[1,1],0xffffff,.012)
 const rug=surface('m2',[1,1],0xcda889,.009)
 const windowMat=new T.MeshBasicMaterial({map:loader.load('eclipse.jpg',t=>t.colorSpace=T.SRGBColorSpace)})
+// Animate only the lower panes. Dark mullions mask the weather layers.
+const weather={time:{value:0},flash:{value:0},strike:{value:.64}}
+windowMat.onBeforeCompile=shader=>{
+ Object.assign(shader.uniforms,weather)
+ shader.fragmentShader='uniform float time,flash,strike;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ #include <map_fragment>
+ vec2 p=vMapUv;
+ float glass=smoothstep(.004,.038,diffuseColor.b)*(1.-smoothstep(.52,.649,p.y));
+ float mist=texture2D(map,vec2(.45+.24*sin(p.x*3.+time*.048),.37+p.y*.22)).b;
+ float cloud=.78+.25*sin(p.x*12.+p.y*4.+time*.23)+.57*mist;
+ float lane=floor(p.x*215.);
+ float seed=fract(sin(lane*12.33)*3421.);
+ float streak=fract(p.y*2.+seed*7.+time*(.65+seed));
+ float rain=smoothstep(.96,1.,streak)*smoothstep(.34,.49,fract(p.x*215.))*step(.45,seed);
+ float path=strike+.085*(p.y-.38)+.016*sin(p.y*51.)+.006*sin(p.y*162.)+.003*sin(p.y*397.);
+ float dist=abs(p.x-path);
+ float bolt=(1.-smoothstep(.0006,.003,dist))*(1.-smoothstep(.14,.19,abs(p.y-.35)));
+ vec3 sky=diffuseColor.rgb*cloud+vec3(.4,.62,.95)*rain*.25;
+ sky+=flash*vec3(.66,.82,1.)*(bolt*3.+.38*exp(-8.*dist)+diffuseColor.b*.65);
+ diffuseColor.rgb=mix(diffuseColor.rgb,sky,glass);
+ `)
+}
+let nextFlash=6,age=10,elapsed=0
+function storm(dt){
+ elapsed+=dt;age+=dt
+ if(elapsed>=nextFlash){
+  nextFlash=elapsed+10+rnd()*16;age=0
+  weather.strike.value=[.24,.51,.67,.83][Math.floor(rnd()*4)]
+ }
+ const pulse=lightning?Math.min(1,age/.09)*Math.exp(-Math.max(0,age-.09)*3.8):0
+ weather.time.value=elapsed;weather.flash.value=pulse
+ moon.intensity=130+430*pulse
+ moon.position.x=(weather.strike.value-.5)*6*pulse
+}
 const brass=new T.MeshPhongMaterial({color:0xb08042,specular:0x9c7342,shininess:48})
 const leather=new T.MeshPhongMaterial({color:0x361818,specular:0x745346,shininess:16})
 const swatches=new Map([[oak,wood],[stone,ashlar],[gold,brass]])
@@ -344,7 +378,7 @@ function walk(dt,session){
   rig.position.x+=eyePos.x-forward.x
   rig.position.z+=eyePos.z-forward.z
  }
- if(length<=.16)return
+ if(mode==="Teleport"||length<=.16)return
  camera.getWorldDirection(forward)
  forward.y=0
  if(forward.lengthSq()<.001)return
@@ -354,17 +388,87 @@ function walk(dt,session){
  const dz=step*(ahead*forward.z+side*forward.x)
  move(dx,dz,step*ahead*.72)
 }
+// Settings are local to this browser. Each row owns its action.
+const modes=['Both','Walk','Teleport']
+let mode='Both', lightning=true, held=false
+try{
+ const saved=JSON.parse(localStorage.getItem('library.settings')||'{}')
+ if(modes.includes(saved.mode))mode=saved.mode
+ lightning=saved.lightning!==false
+}catch{}
+const canvas=document.createElement('canvas')
+canvas.width=900;canvas.height=840
+const ctx=canvas.getContext('2d'),ui=new T.CanvasTexture(canvas)
+ui.colorSpace=T.SRGBColorSpace
+const panel=mesh(new T.PlaneGeometry(1.05,.98),new T.MeshBasicMaterial({map:ui,depthTest:false,depthWrite:false,transparent:true}),0,0,0,scene)
+panel.visible=false;panel.renderOrder=100
+const rows=[
+ ...modes.map((name,i)=>({label:['Walk + teleport','Walk only','Teleport only'][i],active:()=>mode===name,run(){
+  if(name==='Teleport'&&stair){
+   upper=stair.d>total/2;stair=null
+   const v=ends[Number(upper)];place(v.x,v.y,v.z)
+  }
+  mode=name;toggle(false)
+ }})),
+ {label:'Lightning',active:()=>lightning,run(){lightning=!lightning}},
+ {label:'Resume',run:()=>toggle(false)}
+]
+function drawPanel(){
+ ctx.fillStyle='#101a26';ctx.fillRect(0,0,900,840)
+ ctx.strokeStyle='#bf9354';ctx.lineWidth=3;ctx.strokeRect(14,14,872,812)
+ ctx.fillStyle='#ffdfaa';ctx.font='58px Georgia';ctx.fillText('Library settings',65,96)
+ ctx.font='bold 25px sans-serif';ctx.fillStyle='#b0c7da';ctx.fillText('LOCOMOTION',66,161)
+ rows.forEach((row,i)=>{
+  const y=192+i*121,active=row.active?.()
+  ctx.fillStyle=active?'#654929':'#203247';ctx.fillRect(60,y,780,101)
+  ctx.font='39px sans-serif';ctx.fillStyle='#fff2d8';ctx.fillText(row.label,95,y+64)
+  ctx.textAlign='right';ctx.fillText(i===3?(active?'On':'Off'):active?'Selected':'',805,y+64);ctx.textAlign='left'
+ })
+ ui.needsUpdate=true
+}
+function toggle(show=!panel.visible){
+ panel.visible=show;keys.clear();drag=null
+ document.querySelector('aside').hidden=show
+ if(!show)return
+ camera.getWorldPosition(panel.position)
+ camera.getWorldQuaternion(panel.quaternion)
+ panel.translateZ(-1.32);panel.updateMatrixWorld();drawPanel()
+}
+function menuInput(session){
+ let down=false
+ if(session?.visibilityState==='visible')for(const s of session.inputSources){
+  if(s.handedness==='left'&&s.gamepad?.buttons?.[5]?.pressed)down=true
+ }
+ if(down&&!held)toggle()
+ held=down
+}
+window.addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.code==='KeyM')toggle()
+ if(e.code==='Escape'&&panel.visible)toggle(false)
+})
+function selectRow(hit){
+ if(!hit?.uv)return
+ const x=hit.uv.x*900,y=(1-hit.uv.y)*840-192
+ const row=rows[Math.floor(y/121)]
+ if(x<60||x>840||!row||y%121>101)return
+ row.run();drawPanel()
+ try{localStorage.setItem('library.settings',JSON.stringify({mode,lightning}))}catch{}
+}
 let spinning=false
 function target(){
+ if(panel.visible)return ray.intersectObject(panel,false)[0]||null
  if(stair)return null
  floor.constant=upper?-deck:0
  const gate=ends[Number(upper)]
- if(ray.ray.intersectsSphere(new T.Sphere(gate,.32)))return gate
+ if(mode!=="Walk"&&ray.ray.intersectsSphere(new T.Sphere(gate,.32)))return gate
  if(ray.ray.intersectsSphere(new T.Sphere(orb.position,.48))&&ray.ray.origin.distanceTo(orb.position)<5)return orb
+ if(mode==="Walk")return null
  const v=ray.ray.intersectPlane(floor,new T.Vector3())
  return v&&clearance(v.x,v.z)>=0?v:null
 }
 function act(v){
+ if(panel.visible){selectRow(v);return}
  if(v===ends[Number(upper)]){
   upper=!upper
   const dest=ends[Number(upper)]
@@ -377,32 +481,38 @@ function act(v){
 const hands=[0,1].map(i=>{
  const c=renderer.xr.getController(i);rig.add(c)
  const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0xffda85}))
+ line.material.transparent=true;line.renderOrder=101
  c.add(line)
  const mark=ring(0,0,0,.18,.016,new T.MeshBasicMaterial({color:0xffda85}),scene);mark.rotation.x=pi/2;mark.visible=false
  function aim(){ray.setFromXRController(c);return target()}
  c.addEventListener('selectstart',()=>act(aim()))
  return ()=>{mark.visible=false;if(!c.visible||!renderer.xr.isPresenting)return
  const v=aim();line.visible=!!v
+ line.material.depthTest=!panel.visible
+ if(panel.visible){if(v)line.scale.z=v.distance;return}
  if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}}
 })
 const screen=renderer.domElement
 let drag
 screen.onpointerdown=e=>{drag=[e.clientX,e.clientY,camera.rotation.y,camera.rotation.x];screen.setPointerCapture(e.pointerId)}
 camera.rotation.order='YXZ'
-screen.onpointermove=e=>{if(drag){camera.rotation.y=drag[2]-(e.clientX-drag[0])*.004;camera.rotation.x=T.MathUtils.clamp(drag[3]-(e.clientY-drag[1])*.004,-1.4,1.4)}}
+screen.onpointermove=e=>{if(drag&&!panel.visible){camera.rotation.y=drag[2]-(e.clientX-drag[0])*.004;camera.rotation.x=T.MathUtils.clamp(drag[3]-(e.clientY-drag[1])*.004,-1.4,1.4)}}
 screen.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);act(target())}drag=null}
 const enter=document.querySelector('button')
 navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok){enter.disabled=false;enter.textContent='Enter VR'}}).catch(()=>{})
 enter.onclick=async()=>{try{
  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
- session.addEventListener('end',()=>{upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
- await renderer.xr.setSession(session)
+ session.addEventListener('end',()=>{toggle(false);held=false;upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
+ toggle(false);await renderer.xr.setSession(session)
 }catch(e){enter.textContent='Retry VR · '+e.name}}
 let last=0
 renderer.setAnimationLoop(ms=>{
  const t=ms*.001
  if(spinning)orb.rotation.y+=Math.min(.05,t-last)
- walk(Math.max(0,Math.min(.05,t-last)),renderer.xr.getSession())
+ const session=renderer.xr.getSession()
+ menuInput(session)
+ storm(Math.max(0,Math.min(.1,t-last)))
+ if(!panel.visible)walk(Math.max(0,Math.min(.05,t-last)),session)
  last=t
  flames.uniforms.clock.value=t
  fire.intensity=8+1.2*Math.sin(t*12)+Math.sin(t*21)

@@ -11,3 +11,10 @@ Solo prototype. No physical collision protection. Keep your headset boundary act
 The ready-to-run HTML includes Three.js and loads the five local JPEG files. To rebuild from source with Node installed, run
     npm install three@0.180.0 esbuild@0.28.2
     node build.cjs
+
+## Library settings
+Press Y on the left Quest controller or M on a keyboard. Point and pull either trigger or click a row. The physical system Menu button is reserved by the browser on some headsets. Use Y, M or Resume to close. Movement pauses while the panel is open.
+
+Choose Walk + teleport, Walk only or Teleport only. All three retain snap turning and sphere interaction. Selecting Teleport only on the spiral places you on the nearer landing. Settings are saved in browser storage when available.
+
+The weather shader animates rain and drifting cloud light over the existing storm image. Lightning is enabled initially. Turn it off in settings to stop both the animated bolts and indoor flashes without stopping the rain.
