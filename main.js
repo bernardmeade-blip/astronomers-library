@@ -84,8 +84,11 @@ box(0,5,-8,12,10,.2,stone);box(0,4.65,-7.85,7.6,.1+7.5,.04,windowMat)
 for(let s of [-1,1]){
  box(s*6,5,0,.3,10,16,oak)
  box(s*5,4,0,2,.32,16,oak)
- for(let y of [3.8,4.2,5.1])box(s*4,y,0,.12,.09,16,gold)
- for(let z=-7.9;z<8;z+=.32)box(s*4,4.6,z,.048,1,.048,oak)
+ for(const [lo,hi] of s<0?[[-8,-.48],[.72,6.15]]:[[-8,6.15]]){
+  for(const y of [3.8,4.2,5.1])box(s*4,y,(lo+hi)/2,.12,.09,hi-lo,gold)
+  for(let z=lo;z<hi;z+=.32)box(s*4,4.6,z,.048,1,.048,oak)
+  box(s*3.96,5.14,(lo+hi)/2,.18,.055,hi-lo,oak)
+ }
  for(let z=-8;z<=8;z+=4){
  box(s*5.36,4,z,.54,8,.55,stone)
  for(let y of [.3,3.7,7])box(s*5.36,y,z,.74,.31,.73,gold)
@@ -180,13 +183,34 @@ for(let s of [-1,1]){
  }
  for(let y of [.85,6])box(s*3.92,y,-7.5,.6,.18,.66,gold)
 }
-rod([-3,0,1],[-3,5,1],.1,gold)
-for(let i=0;i<26;i++){
- const a=i*.24+pi+.28,y=.16*(i+1)
- const point=(angle,r,h)=>[-3+r*Math.cos(angle),h,1+r*Math.sin(angle)]
- box(...point(a,.64,y),1.24,.13,.33,oak).rotation.y=-a
- rod(point(a,1.19,y),point(a,1.19,y+1),.023,gold)
- rod(point(a,1.19,y+1),point(a+.24,1.19,y+1.16),.045,gold)
+const deck=4.16, cx=-2.5, radius=.88, sweep=2.5*pi, count=32
+const point=(a,r,y)=>[cx+r*Math.cos(a),y,1-r*Math.sin(a)]
+rod([cx,0,1],[cx,5.14,1],.105,gold)
+for(let i=0;i<count;i++){
+ const a=i*sweep/count,b=(i+1)*sweep/count,y=deck*(i+1)/count
+ box(...point((a+b)/2,.68,y-.065),1.2,.13,.32,oak).rotation.y=(a+b)/2
+ rod(point(a,1.245,y),point(a,1.245,y+1),.024,gold)
+ rod(point(a,1.245,y+1),point(b,1.245,y+1+deck/count),.044,gold)
+}
+// Landing and rear crossover
+box(-3.25,4,.12,1.5,.32,1.24,oak)
+box(0,4,7,8,.32,1.7,oak)
+function rail(x,z,X,Z){
+ const n=Math.ceil(Math.hypot(X-x,Z-z)/.28)
+ for(let i=0;i<=n;i++)box(x+(X-x)*i/n,4.66,z+(Z-z)*i/n,.055,1,.055,oak)
+ for(const h of [4.23,5.15])rod([x,h,z],[X,h,Z],.052,gold)
+}
+for(const z of [-.48,.72])rail(-4,z,-2.5,z)
+rail(-4,6.15,4,6.15)
+const ends=[new T.Vector3(-1.62,0,2.55),new T.Vector3(-4.44,deck,.12)]
+const guide=new T.MeshBasicMaterial({color:0xffcf77})
+for(const v of ends){
+ const heading=v.y?pi/2:0
+ for(let j of [-1,1]){
+  const x=v.x+Math.sin(heading)*.11,z=v.z-Math.cos(heading)*.11
+  rod([x,v.y+.032,z],[v.x+j*.13*Math.cos(heading)-.08*Math.sin(heading),v.y+.032,v.z+j*.13*Math.sin(heading)+.08*Math.cos(heading)],.017,guide)
+ }
+ for(const r of [.29,.34])ring(v.x,v.y+.025,v.z,r,.016,new T.MeshBasicMaterial({color:0xffcd79}),scene).rotation.x=pi/2
 }
 const glow=paint(a=>{
  const grad=a.createRadialGradient(512,512,0,512,512,512)
@@ -209,8 +233,9 @@ for(let s of [-1,1]){
    rod(p(i),p(i+1),.038,gold)
   }
  }
- for(let y of [3.63,3.74,4.07,4.15,5.14])box(3.96*s,y,0,.18,.055,16,oak)
- for(let z=-7.68;z<8;z+=.64){
+ for(let y of [3.63,3.74,4.07])box(3.96*s,y,0,.18,.055,16,oak)
+ for(let z=-7.68;z<5.95;z+=.64){
+  if(s<0&&z>-.78&&z<1)continue
   ring(s*4,4.65,z,.273,.018,gold).rotation.y=pi/2
   box(s*4,4.62,z,.079,.95,.078,oak)
  }
@@ -241,12 +266,50 @@ batches.clear()
 scene.add(new T.HemisphereLight(0xffe3cf,0x907a93,.54))
 const moon=new T.PointLight(0x79afff,130,18);moon.position.set(0,5,-6);scene.add(moon)
 const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0)
-// Ground-floor clearance in metres. Negative values allow recovery after leaning into a prop.
+let upper=false, stair=null
+const lead=1.55, arc=radius*sweep, total=lead+arc+1.94
 function clearance(x,z){
+ if(upper)return Math.min(4.59-Math.abs(x),7.33-Math.abs(z),Math.max(Math.abs(x)-4.22,z-6.42))
  return Math.min(4.72-Math.abs(x),7.37-Math.abs(z),
-  Math.hypot(x+3,z-1)-1.55,
+  Math.hypot(x-cx,z-1)-1.48,
   Math.max(Math.abs(x)-2.56,Math.abs(z+6)-.83),
   Math.max(2.05-x,Math.abs(z-2)-2.08))
+}
+function place(x,y,z){
+ camera.getWorldPosition(eyePos)
+ rig.position.x+=x-eyePos.x
+ rig.position.z+=z-eyePos.z
+ rig.position.y=y
+}
+function traverse(distance){
+ const s=stair
+ s.d=T.MathUtils.clamp(s.d+s.sign*distance,0,total)
+ const d=s.d, u=T.MathUtils.clamp((d-lead)/arc,0,1)
+ let [x,y,z]=point(sweep*u,radius,deck*u)
+ if(d<lead)z+=lead-d
+ if(d>lead+arc)x-=d-lead-arc
+ const blend=Math.max(0,1-Math.abs(d-s.start)/.95)
+ // Apply only the path delta so natural head movement is preserved.
+ const nextX=x+s.offsetX*blend,nextZ=z+s.offsetZ*blend
+ rig.position.x+=nextX-s.x
+ rig.position.z+=nextZ-s.z
+ rig.position.y=y
+ s.x=nextX;s.z=nextZ
+ if(d===0||d===total){upper=d===total;stair=null}
+}
+function move(dx,dz,advance){
+ if(stair){traverse(advance);return}
+ let {x,z}=eyePos
+ const v=ends[Number(upper)]
+ const entering=upper?dx>Math.abs(dz): -dz>Math.abs(dx)
+ if(advance>0&&entering&&Math.abs(x-v.x)<.27&&Math.abs(z-v.z)<.29){
+  const start=upper?total:0
+  stair={x,z,d:start,start,sign:upper?-1:1,offsetX:x-v.x,offsetZ:z-v.z}
+  traverse(advance)
+  return
+ }
+ if(clearance(x+dx,z)>=Math.min(0,clearance(x,z))){rig.position.x+=dx;x+=dx}
+ if(clearance(x,z+dz)>=Math.min(0,clearance(x,z)))rig.position.z+=dz
 }
 const keys=new Set(),eyePos=new T.Vector3(),forward=new T.Vector3()
 let turnReady=true
@@ -289,17 +352,25 @@ function walk(dt,session){
  const step=1.35*dt*(Math.min(length,1)-.16)/(.84*length)
  const dx=step*(ahead*forward.x-side*forward.z)
  const dz=step*(ahead*forward.z+side*forward.x)
- let {x,z}=eyePos
- if(clearance(x+dx,z)>=Math.min(0,clearance(x,z))){rig.position.x+=dx;x+=dx}
- if(clearance(x,z+dz)>=Math.min(0,clearance(x,z)))rig.position.z+=dz
+ move(dx,dz,step*ahead*.72)
 }
 let spinning=false
 function target(){
+ if(stair)return null
+ floor.constant=upper?-deck:0
+ const gate=ends[Number(upper)]
+ if(ray.ray.intersectsSphere(new T.Sphere(gate,.32)))return gate
  if(ray.ray.intersectsSphere(new T.Sphere(orb.position,.48))&&ray.ray.origin.distanceTo(orb.position)<5)return orb
  const v=ray.ray.intersectPlane(floor,new T.Vector3())
  return v&&clearance(v.x,v.z)>=0?v:null
 }
 function act(v){
+ if(v===ends[Number(upper)]){
+  upper=!upper
+  const dest=ends[Number(upper)]
+  place(dest.x,dest.y,dest.z)
+  return
+ }
  if(v===orb){spinning=!spinning;orb.rotation.y+=.4}
  else if(v){const eye=(renderer.xr.isPresenting?renderer.xr.getCamera():camera).getWorldPosition(new T.Vector3());rig.position.x+=v.x-eye.x;rig.position.z+=v.z-eye.z}
 }
@@ -312,7 +383,7 @@ const hands=[0,1].map(i=>{
  c.addEventListener('selectstart',()=>act(aim()))
  return ()=>{mark.visible=false;if(!c.visible||!renderer.xr.isPresenting)return
  const v=aim();line.visible=!!v
- if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=.03}}}
+ if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}}
 })
 const screen=renderer.domElement
 let drag
@@ -324,7 +395,7 @@ const enter=document.querySelector('button')
 navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok){enter.disabled=false;enter.textContent='Enter VR'}}).catch(()=>{})
 enter.onclick=async()=>{try{
  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
- session.addEventListener('end',()=>{rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
+ session.addEventListener('end',()=>{upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
  await renderer.xr.setSession(session)
 }catch(e){enter.textContent='Retry VR · '+e.name}}
 let last=0
