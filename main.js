@@ -22,7 +22,7 @@ const ashlar=surface('m1',[3,3],0xb9b3aa,.05)
 const spines=surface('m3',[1,1],0xffffff,.012)
 const rug=surface('m2',[1,1],0xcda889,.009)
 // The upper glass is the only retained section of the old window illustration.
-const weather={time:{value:0},flash:{value:0},strike:{value:.54}}
+const weather={time:{value:0},flash:{value:0},strike:{value:.54},shape:{value:new T.Vector4(.06,97,1,.4)}}
 const glassArt=loader.load('eclipse.jpg')
 glassArt.colorSpace=T.SRGBColorSpace
 glassArt.repeat.y=.251
@@ -47,17 +47,24 @@ const skyMat=new T.MeshBasicMaterial({map:valley,side:T.BackSide})
 skyMat.onBeforeCompile=shader=>{
  Object.assign(shader.uniforms,weather)
  shader.vertexShader='varying vec3 skyPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n skyPos=position;')
- shader.fragmentShader='varying vec3 skyPos;uniform float time,flash,strike;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ shader.fragmentShader='varying vec3 skyPos;uniform float time,flash,strike;uniform vec4 shape;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
  vec3 d=normalize(skyPos);
  vec2 p=vec2(.5+atan(d.x,-d.z)/2.15,.26+asin(d.y)/.96);
  float cloud=smoothstep(.39,.59,p.y);
  vec2 uvSky=p+vec2(.035*sin(.056*time)*cloud,0.);
  vec3 sky=texture2D(map,uvSky).rgb;
- float path=strike+.076*(p.y-.46)+.006*sin(p.y*126.+strike*94.)+.002*sin(p.y*303.)+.0005*sin(p.y*793.);
- float dist=abs(p.x-path);
- float width=max(.00064,fwidth(p.x)*1.22);
- float bolt=(1.-smoothstep(0.,width,dist))*smoothstep(.355,.389,p.y)*(1.-smoothstep(.52,.61,p.y));
- sky+=flash*vec3(.65,.82,1.)*(bolt*3.+.36*exp(-39.*dist)+sky.b*.6);
+ float width=max(.00055,fwidth(p.x)*1.22);
+ if(flash>.0001){
+  float y=p.y, bend=shape.x;
+  float path=strike+bend*(y-.44)+.008*sin(y*shape.y+shape.z)+.003*sin(y*239.+shape.z*3.)+.001*sin(y*571.+shape.z);
+  float dist=abs(p.x-path);
+  float bolt=(1.-smoothstep(0.,width,dist))*smoothstep(.311,.35,y)*(1.-smoothstep(.53,.63,y));
+  float split=.44+.047*sin(shape.z);
+  float fork=path+(split-y)*shape.w+.003*sin((split-y)*174.);
+  float branch=(1.-smoothstep(0.,width*.82,abs(p.x-fork)))*smoothstep(split-.091,split-.015,y)*step(y,split);
+  if(abs(shape.w)>.1)bolt+=.57*branch;
+  sky+=flash*vec3(.66,.82,1.)*(bolt*3.+.36*exp(-39.*dist)+sky.b*.6);
+ }
  diffuseColor.rgb=sky;
  `)
 }
@@ -66,14 +73,21 @@ function meshOutside(){
  const shell=new T.Mesh(new T.SphereGeometry(39,64,40),skyMat)
  shell.position.set(0,2,-8);scene.add(shell)
 }
-let nextFlash=6,age=10,elapsed=0
+let nextFlash=4+rnd()*4,age=10,elapsed=0
+let peak=1,attack=.09,decay=4
 function storm(dt){
  elapsed+=dt;age+=dt
  if(elapsed>=nextFlash){
-  nextFlash=elapsed+10+rnd()*16;age=0
-  weather.strike.value=[.411,.463,.529,.578][Math.floor(rnd()*4)]
+  nextFlash=elapsed+7+9*rnd();age=0
+  const previous=weather.strike.value
+  let position=.403+.194*rnd()
+  if(Math.abs(previous-position)<.023)position+=position>.5?-.064:.064
+  weather.strike.value=position
+  const fork=rnd()<.55?(rnd()<.5?-1:1)*(.24+.36*rnd()):0
+  weather.shape.value.set((rnd()-.5)*.32,58+95*rnd(),tau*rnd(),fork)
+  peak=.52+.55*rnd();attack=.06+.09*rnd();decay=3+4*rnd()
  }
- const pulse=lightning&&age<1.5?Math.min(1,age/.09)*Math.exp(-Math.max(0,age-.09)*3.8):0
+ const pulse=lightning&&age<1.6?peak*Math.min(1,age/attack)*Math.exp(-Math.max(0,age-attack)*decay):0
  weather.time.value=elapsed;weather.flash.value=pulse
  moon.intensity=130+430*pulse
  moon.position.x=(weather.strike.value-.5)*30*pulse
@@ -133,7 +147,7 @@ for(const [x,z,w,d] of [[3,.65,2,2],[3,3.35,2,2],[3,2,1.6,1.6],[-3,1,4,4],[0,-6,
 
 box(0,-.11,0,12,.2,16,tiles);box(0,5,8,12,10,.3,oak);box(0,10,0,12,.2,16,ink)
 for(let z of [-4,0,4])box(0,0,z,3,.012,4,rug)
-box(0,.012,0,.026,.01,15,gold)
+
 // Cut an opening through the end wall, with deep stone reveals and real mullions.
 for(const s of [-1,1])box(s*4.9,5,-8,2.2,10,.36,stone)
 box(0,.425,-8,7.6,.85,.36,stone)
@@ -346,6 +360,100 @@ for(let i=0;i<48;i++){
  const a=i*tau/48
  rod([.42*Math.sin(a),.42*Math.cos(a),0],[.456*Math.sin(a),.456*Math.cos(a),0],.004,gold,orb)
 }
+// Entrance beneath the crossover. The two leaves share a brass celestial dial.
+function bead(x,y,z,r,m=gold){
+ mesh(new T.SphereGeometry(r,12,8),m,x,y,z)
+}
+function framePanel(x,y,z,w,h,b,m){
+ for(const s of [-1,1]){
+  box(x+s*w/2,y,z,b,h+b,b,m)
+  box(x,y+s*h/2,z,w,b,b,m)
+ }
+}
+const aged=surface('m0',[1,2],0x996e56,.009)
+const glowGlass=new T.MeshBasicMaterial({color:0xffe1a2})
+box(0,1.86,7.74,3.65,3.72,.18,ink)
+for(const side of [-1,1]){
+ const x=side*.782
+ box(x,1.72,7.57,1.54,3.44,.16,oak)
+ for(const [h,y] of [[.72,.54],[1.85,2.18]]){
+  box(x,y,7.485,1.21,h,.04,aged)
+  framePanel(x,y,7.44,1.265,h+.065,.079,oak)
+  framePanel(x,y,7.396,1.19,h,.016,gold)
+  framePanel(x,y,7.45,1.035,h-.15,.044,oak)
+ }
+ for(const y of [.22,1.07,3.16]){
+  box(side*1.285,y,7.35,.52,.08,.044,ink)
+  for(let j=0;j<3;j++)bead(side*(1.1+j*.164),y,7.318,.018)
+ }
+ box(side*.047,1.71,7.428,.019,3.4,.032,gold)
+ box(side*.206,1.31,7.405,.14,.335,.06,ink)
+ bead(side*.206,1.39,7.327,.065)
+ ring(side*.206,1.28,7.29,.112,.021,gold)
+ for(const dx of [-.084,.084]){
+  const px=side*1.765+dx
+  rod([px,0,7.45],[px,3.45,7.45],.113,oak)
+  for(const h of [.2,.29,3.15,3.25])rod([px,h,7.45],[px,h+.038,7.45],.134,gold)
+ }
+ // Tall bookcases with low catalogue drawers and a display shelf.
+ const centre=side*3.57
+ box(centre,1.85,7.79,3.13,3.7,.085,ink)
+ for(const u of [-1.54,0,1.54])box(centre+u,1.84,7.51,.095,3.68,.59,oak)
+ for(let row=0;row<6;row++){
+  const y=1.46+row*.433
+  box(centre,y,7.5,3.15,.065,.63,oak)
+  if(row===5)continue
+  for(const bay of [-1,1]){
+   let u=.075
+   while(u<1.4){
+    const w=.055+rnd()*.072,h=.26+rnd()*.126
+    const book=box(centre+bay*(u+w/2),y+.034+h/2,7.477+rnd()*.06,w,h,.415,spines)
+    const uv=book.geometry.attributes.uv,col=Math.floor(rnd()*9)
+    for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+col)/9)
+    u+=w+.005
+   }
+  }
+ }
+ box(centre,.4,7.49,3.12,.8,.67,aged)
+ for(let i=-2;i<=2;i++)for(let j=0;j<3;j++){
+  const px=centre+i*.596,y=.18+j*.23
+  box(px,y,7.128,.575,.21,.081,oak)
+  box(px,y+.028,7.08,.18,.072,.019,gold)
+  box(px,y+.028,7.064,.144,.046,.018,0xceae7c)
+  bead(px,y-.048,7.047,.032)
+ }
+ box(centre,.8,7.38,3.19,.075,.87,oak)
+ const gx=side*2.83
+ rod([gx,.84,7.28],[gx,1.07,7.28],.041,gold)
+ rod([gx,.84,7.28],[gx,.88,7.28],.16,oak)
+ bead(gx,1.16,7.28,.203,side<0?0x264348:0x58342b)
+ ring(gx,1.16,7.28,.255,.015,gold)
+ for(let j=-2;j<=2;j++)ring(gx,1.16,7.28,.209,.005,gold).rotation.y=j*.6
+ ring(gx,1.16,7.28,.211,.009,gold).rotation.x=1.25
+ for(let j=0;j<5;j++){
+  const bx=side*4.22,y=.879+j*.083
+  box(bx,y,7.27,.59-j*.03,.076,.39,[0x631f14,0x243537,oak][j%3]).rotation.y=Math.sin(j)*.14
+ }
+ // Bracket lanterns flank the doorway.
+ const lx=side*1.76
+ rod([lx,2.58,7.41],[lx,2.58,7.01],.026,gold)
+ rod([lx,2.08,7.01],[lx,2.5,7.01],.109,glowGlass)
+ for(const y of [2.04,2.5])rod([lx,y,7.01],[lx,y+.049,7.01],.15,gold)
+ for(let j=0;j<6;j++){
+  const dx=.12*Math.sin(j*pi/3),dz=.12*Math.cos(j*pi/3)
+  rod([lx+dx,2.07,7.01+dz],[lx+dx,2.52,7.01+dz],.013,ink)
+ }
+ const lamp=new T.PointLight(0xffb56c,4,4.6)
+ lamp.position.set(lx,2.29,6.66);scene.add(lamp)
+}
+for(const [y,w] of [[3.44,3.92],[3.61,4.05],[3.73,4.18]])box(0,y,7.52,w,.14,.61,oak)
+for(const r of [.38,.43,.635,.665])ring(0,2.32,7.323,r,.013,gold)
+for(let i=0;i<32;i++){
+ const a=tau*i/32,pt=(r,t)=>[r*Math.cos(t),2.32+r*Math.sin(t),7.315]
+ rod(pt(.63,a),pt(i%4?.575:.45,a),.01,gold)
+ if(i%4===0)for(const k of [-1,1])rod(pt(.37,a),pt(.092,a+k*pi/8),.013,gold)
+}
+bead(0,2.32,7.307,.088)
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
  scene.add(new T.Mesh(mergeGeometries(gs),m))
@@ -358,7 +466,7 @@ let upper=false, stair=null
 const lead=1.55, arc=radius*sweep, total=lead+arc+1.94
 function clearance(x,z){
  if(upper)return Math.min(4.59-Math.abs(x),7.33-Math.abs(z),Math.max(Math.abs(x)-4.22,z-6.42))
- return Math.min(4.72-Math.abs(x),7.37-Math.abs(z),
+ return Math.min(4.72-Math.abs(x),7.37-Math.abs(z),Math.max(1.36-Math.abs(x),6.57-z),6.98-z,
   Math.hypot(x-cx,z-1)-1.48,
   Math.max(Math.abs(x)-2.56,Math.abs(z+6)-.83),
   Math.max(2.05-x,Math.abs(z-2)-2.08))
