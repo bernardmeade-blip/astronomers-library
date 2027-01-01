@@ -18,3 +18,8 @@ Press Y on the left Quest controller or M on a keyboard. Point and pull either t
 Choose Walk + teleport, Walk only or Teleport only. All three retain snap turning and sphere interaction. Selecting Teleport only on the spiral places you on the nearer landing. Settings are saved in browser storage when available.
 
 Rain falls on the glass. Separate towers stand in front of the mountain panorama. Lightning appears only during timed strikes. Lightning is enabled initially. Turn it off in settings to stop both the animated bolts and indoor flashes without stopping the rain.
+
+## Hands and wand
+The translucent hands follow the Quest controllers. These are stylised open and gripping poses, without optical finger tracking. Find the blue crystal wand on the rest at the front of the window desk. Point from within five metres until the ray turns cyan, then squeeze and release the side grip to take it. You can also reach within 28 cm of the handle and squeeze. Tap that grip again to send the wand back. The trigger on the wand hand casts a small bolt while the free hand retains its normal controls. Both triggers operate the settings panel when open.
+
+Try hitting the brass armillary sphere beside the fireplace. On desktop press E to equip or return the wand, drag to look and click to cast. Return it to resume click teleportation.

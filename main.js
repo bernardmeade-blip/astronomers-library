@@ -541,6 +541,13 @@ for(let s of [-1,1]){
   l.position.set(s*4.25,2.9,z);scene.add(l)
   rod([s*4.39,2.55,z],[s*4.39,2.96,z],.086,new T.MeshBasicMaterial({color:0xffdf9a}))
   for(let y of [2.5,2.96])rod([s*4.39,y,z],[s*4.39,y+.06,z],.139,gold)
+  for(let i=0;i<6;i++){
+   const dx=.105*Math.cos(tau*i/6),dz=.105*Math.sin(tau*i/6)
+   rod([s*4.39+dx,2.55,z+dz],[s*4.39+dx,2.96,z+dz],.009,iron)
+  }
+  mesh(new T.ConeGeometry(.146,.147,8),gold,s*4.39,3.083,z)
+  bead(s*4.39,3.166,z,.032)
+  rod([s*4.39,2.48,z],[s*5.28,2.03,z],.023,gold)
   rod([s*5.32,2.48,z],[s*4.39,2.48,z],.042,gold)
  }
 }
@@ -648,9 +655,20 @@ for(let i=0;i<32;i++){
  if(i%4===0)for(const k of [-1,1])rod(pt(.37,a),pt(.092,a+k*pi/8),.013,gold)
 }
 bead(0,2.32,7.307,.088)
+// Brass forks on a velvet-lined wand rest, clear of the star atlas.
+const rest=new T.Vector3(-.285,1.15,-5.505)
+box(-.1,1.016,rest.z,.74,.048,.126,aged)
+box(-.1,1.043,rest.z,.72,.009,.119,gold)
+box(-.1,1.052,rest.z,.70,.013,.105,0x163b42)
+for(const x of [-.286,.075]){
+ rod([x,1.055,rest.z],[x,1.118,rest.z],.015,gold)
+ ring(x,1.146,rest.z,.032,.005,gold).rotation.y=pi/2
+ for(const z of [-.038,.038])bead(x,1.062,rest.z+z,.008)
+}
+const solids=[]
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
- scene.add(new T.Mesh(mergeGeometries(gs),m))
+ const part=new T.Mesh(mergeGeometries(gs),m);scene.add(part);solids.push(part)
 }
 batches.clear()
 scene.add(new T.HemisphereLight(0xffe3cf,0x907a93,.54))
@@ -834,32 +852,190 @@ function act(v){
  if(v===orb){spinning=!spinning;orb.rotation.y+=.4}
  else if(v){const eye=(renderer.xr.isPresenting?renderer.xr.getCamera():camera).getWorldPosition(new T.Vector3());rig.position.x+=v.x-eye.x;rig.position.z+=v.z-eye.z}
 }
+// Assemble each hand pose into one draw call. Local -Z follows the pointing ray.
+const handMat=new T.MeshBasicMaterial({color:0x92dcff,transparent:true,opacity:.39,depthWrite:false})
+function handShape(closed){
+ const parts=[]
+ function pad(x,y,z,w,h,d){
+  const g=new T.SphereGeometry(1,12,8)
+  parts.push(g.scale(w,h,d).translate(x,y,z).toNonIndexed())
+ }
+ function bone(a,b,r){
+  const start=new T.Vector3(...a),end=new T.Vector3(...b)
+  const dir=end.clone().sub(start),mid=start.lerp(end,.5)
+  const g=new T.CapsuleGeometry(r,dir.length(),3,8)
+  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()))
+  parts.push(g.translate(mid.x,mid.y,mid.z).toNonIndexed())
+ }
+ pad(.029,0,.006,.021,.047,.058)
+ pad(.024,-.008,.062,.026,.034,.04)
+ for(let i=0;i<4;i++){
+  const y=.031-i*.021,z=-.036+i*.004
+  const f=closed?1:.18+i*.07
+  const p=[[.029,y,z],[.023-.016*f,y,z-.034],[.02-.039*f,y,z-.061+.032*f],[.017-.044*f,y,z-.078+.074*f]]
+  for(let j=0;j<3;j++)bone(p[j],p[j+1],.0105-j*.0008-i*.00035)
+ }
+ const joint=closed?[-.018,.033,.014]:[-.014,.057,.005]
+ bone([.021,.021,.036],joint,.015)
+ bone(joint,closed?[-.028,.027,-.02]:[-.03,.066,-.023],.012)
+ return mergeGeometries(parts)
+}
+const poses=[handShape(false),handShape(true)]
+const wand=new T.Group()
+const crystal=new T.MeshBasicMaterial({color:0x98faff})
+function shaft(start,end,r1,r2,mat){
+ const g=new T.CylinderGeometry(r2,r1,end-start,16)
+ g.rotateX(-pi/2)
+ mesh(g,mat,0,0,-(start+end)/2,wand)
+}
+shaft(-.095,.115,.017,.021,leather)
+shaft(.115,.504,.021,.006,wood)
+for(let i=0;i<10;i++)shaft(-.084+i*.019,-.081+i*.019,.0205,.0205,brass)
+for(const t of [-.103,.102,.132,.451,.475])shaft(t,t+.012,t>.4?.012:.025,t>.4?.012:.025,brass)
+for(let i=0;i<3;i++){
+ const points=[]
+ for(let j=0;j<36;j++){
+  const a=tau*(i/3+j/22),r=.020-j*.00032
+  points.push(new T.Vector3(r*Math.sin(a),r*Math.cos(a),-.14-j*.009))
+ }
+ mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),36,.0018,4,false),brass,0,0,0,wand)
+}
+mesh(new T.OctahedronGeometry(.022),crystal,0,0,-.51,wand).scale.z=1.85
+mesh(new T.IcosahedronGeometry(.021),crystal,0,0,.109,wand)
+const gleam=new T.Sprite(new T.SpriteMaterial({map:glow,color:0x48eaff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+gleam.position.z=-.51;wand.add(gleam)
+let owner=null
+const gripZone=new T.Box3(new T.Vector3(-.52,1.015,-5.66),new T.Vector3(.38,1.31,-5.34))
+function equip(holder){
+ owner=holder
+ if(!holder){
+  scene.add(wand);wand.position.copy(rest);wand.rotation.set(0,-pi/2,0)
+ }else{
+  holder.add(wand)
+  if(holder===camera){
+   wand.position.set(.14,-.135,-.29);wand.rotation.set(.09,.12,0)
+  }else{
+   wand.position.set(0,0,0);wand.rotation.set(0,0,0)
+  }
+ }
+ wand.updateWorldMatrix(true,true)
+}
+equip(null)
+function aimedAtWand(r){
+ return !owner&&!panel.visible&&!stair&&r.origin.distanceTo(rest)<5&&r.intersectsBox(gripZone)
+}
+const shots=[],sparks=[]
+const starGeo=new T.IcosahedronGeometry(1,0)
+const violet=new T.MeshBasicMaterial({color:0xb494ff})
+const burstMat=new T.SpriteMaterial({map:glow,color:0x59dfff,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+function scatter(p,n,speed){
+ for(let i=0;i<n&&sparks.length<100;i++){
+  const mote=mesh(starGeo,i%3?crystal:violet,p.x,p.y,p.z,scene)
+  const velocity=new T.Vector3().randomDirection().multiplyScalar(speed*(.35+rnd()))
+  sparks.push({mote,velocity,life:.22+rnd()*.31})
+ }
+}
+let lastCast=-Infinity
+function cast(aim){
+ const now=performance.now()
+ if(panel.visible||!owner||now-lastCast<220||shots.length>=8)return
+ lastCast=now
+ wand.updateWorldMatrix(true,true)
+ const origin=wand.localToWorld(new T.Vector3(0,0,-.544))
+ const dir=aim?aim.at(12,new T.Vector3()).sub(origin).normalize():wand.getWorldDirection(new T.Vector3()).negate()
+ // One scene intersection per cast, then advance by distance to avoid tunnelling.
+ const trace=new T.Raycaster(origin,dir,0,23)
+ const hit=trace.intersectObjects(solids,false)[0]
+ const sphereHit=trace.ray.intersectSphere(new T.Sphere(orb.position,.47),new T.Vector3())
+ const dist=hit?.distance??23
+ const spin=!!sphereHit&&sphereHit.distanceTo(origin)<dist
+ const ball=mesh(starGeo,crystal,...origin.toArray(),scene)
+ ball.scale.setScalar(.041)
+ const aura=new T.Sprite(burstMat);aura.scale.setScalar(13);ball.add(aura)
+ shots.push({ball,dir,left:spin?sphereHit.distanceTo(origin):dist,spin})
+ scatter(origin,5,.38)
+}
+function animateMagic(t,dt){
+ gleam.scale.setScalar(.20+.035*Math.sin(t*4))
+ for(let i=shots.length-1;i>=0;i--){
+  const b=shots[i],step=Math.min(b.left,dt*8.5)
+  b.ball.position.addScaledVector(b.dir,step);b.left-=step
+  if(b.left<=0){
+   if(b.spin){spinning=true;orb.rotation.y+=.6}
+   scatter(b.ball.position,27,1.45);scene.remove(b.ball);shots.splice(i,1)
+  }else if(Math.random()<dt*48)scatter(b.ball.position,1,.18)
+ }
+ for(let i=sparks.length-1;i>=0;i--){
+  const s=sparks[i];s.life-=dt
+  if(s.life<=0){scene.remove(s.mote);sparks.splice(i,1);continue}
+  s.velocity.y-=dt*1.6;s.mote.position.addScaledVector(s.velocity,dt)
+  s.mote.scale.setScalar(.032*s.life)
+ }
+}
+window.addEventListener('keydown',e=>{
+ if(!e.repeat&&!panel.visible&&!renderer.xr.isPresenting&&e.code==='KeyE')equip(owner?null:camera)
+})
 const hands=[0,1].map(i=>{
  const c=renderer.xr.getController(i);rig.add(c)
  const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0xffda85}))
  line.material.transparent=true;line.renderOrder=101
  c.add(line)
  const mark=ring(0,0,0,.18,.016,new T.MeshBasicMaterial({color:0xffda85}),scene);mark.rotation.x=pi/2;mark.visible=false
- function aim(){ray.setFromXRController(c);return target()}
- c.addEventListener('selectstart',()=>act(aim()))
- return ()=>{mark.visible=false;if(!c.visible||!renderer.xr.isPresenting)return
- const v=aim();line.visible=!!v
- line.material.depthTest=!panel.visible
- if(panel.visible){if(v)line.scale.z=v.distance;return}
- if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}}
+ function aim(){c.updateWorldMatrix(true,false);ray.setFromXRController(c);return target()}
+ const grip=renderer.xr.getControllerGrip(i);rig.add(grip)
+ const hand=new T.Group();rig.add(hand);hand.visible=false
+ const palm=mesh(poses[0],handMat,0,0,0,hand)
+ const cuff=ring(.024,-.008,.074,.032,.0025,crystal,hand);cuff.scale.y=1.13
+ let side=i===0?-1:1
+ c.addEventListener('connected',e=>{side=e.data.handedness==='left'?-1:1})
+ c.addEventListener('disconnected',()=>{if(owner===hand)equip(null);hand.visible=false})
+ function follow(){
+  hand.visible=c.visible&&renderer.xr.isPresenting
+  hand.position.copy(grip.visible?grip.position:c.position)
+  hand.quaternion.copy(c.quaternion)
+  palm.scale.x=side;cuff.position.x=side*.024
+  palm.geometry=poses[Number(owner===hand)]
+  hand.updateWorldMatrix(true,true)
+ }
+ c.addEventListener('squeezestart',()=>{
+  if(panel.visible)return
+  follow()
+  if(owner===hand){equip(null);return}
+  c.updateWorldMatrix(true,false);ray.setFromXRController(c)
+  if(!owner&&(aimedAtWand(ray.ray)||hand.getWorldPosition(new T.Vector3()).distanceTo(rest)<.28))equip(hand)
+ })
+ c.addEventListener('selectstart',()=>{
+  follow()
+  if(!panel.visible&&owner===hand){cast();return}
+  const hit=aim()
+  if(aimedAtWand(ray.ray)){equip(hand);return}
+  act(hit)
+ })
+ return ()=>{
+  follow();mark.visible=false;line.visible=false
+  if(!hand.visible||(!panel.visible&&owner===hand))return
+  const v=aim()
+  line.material.depthTest=!panel.visible
+  const pickup=aimedAtWand(ray.ray)
+  line.material.color.setHex(pickup?0x66eeff:0xffda85)
+  line.visible=!!v||pickup
+  if(pickup){line.scale.z=ray.ray.origin.distanceTo(rest);return}
+  if(panel.visible){if(v)line.scale.z=v.distance;return}
+  if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}
+ }
 })
 const screen=renderer.domElement
 let drag
 screen.onpointerdown=e=>{drag=[e.clientX,e.clientY,camera.rotation.y,camera.rotation.x];screen.setPointerCapture(e.pointerId)}
 camera.rotation.order='YXZ'
 screen.onpointermove=e=>{if(drag&&!panel.visible){camera.rotation.y=drag[2]-(e.clientX-drag[0])*.004;camera.rotation.x=T.MathUtils.clamp(drag[3]-(e.clientY-drag[1])*.004,-1.4,1.4)}}
-screen.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);act(target())}drag=null}
+screen.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);if(!panel.visible&&owner===camera)cast(ray.ray);else if(aimedAtWand(ray.ray))equip(camera);else act(target())}drag=null}
 const enter=document.querySelector('button')
 navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok){enter.disabled=false;enter.textContent='Enter VR'}}).catch(()=>{})
 enter.onclick=async()=>{try{
  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
- session.addEventListener('end',()=>{toggle(false);held=false;upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
- toggle(false);await renderer.xr.setSession(session)
+ session.addEventListener('end',()=>{equip(null);toggle(false);held=false;upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
+ equip(null);toggle(false);await renderer.xr.setSession(session)
 }catch(e){enter.textContent='Retry VR · '+e.name}}
 let last=0
 renderer.setAnimationLoop(ms=>{
@@ -869,6 +1045,7 @@ renderer.setAnimationLoop(ms=>{
  menuInput(session)
  storm(Math.max(0,Math.min(.1,t-last)))
  if(!panel.visible)walk(Math.max(0,Math.min(.05,t-last)),session)
+ animateMagic(t,Math.max(0,Math.min(.08,t-last)))
  last=t
  flames.uniforms.clock.value=t
  fire.intensity=8+1.2*Math.sin(t*12)+Math.sin(t*21)
