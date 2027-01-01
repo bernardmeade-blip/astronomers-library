@@ -21,40 +21,62 @@ const wood=surface('m0',[1,1],0xffffff,.016)
 const ashlar=surface('m1',[3,3],0xb9b3aa,.05)
 const spines=surface('m3',[1,1],0xffffff,.012)
 const rug=surface('m2',[1,1],0xcda889,.009)
-const windowMat=new T.MeshBasicMaterial({map:loader.load('eclipse.jpg',t=>t.colorSpace=T.SRGBColorSpace)})
-// Animate only the lower panes. Dark mullions mask the weather layers.
-const weather={time:{value:0},flash:{value:0},strike:{value:.64}}
-windowMat.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,weather)
- shader.fragmentShader='uniform float time,flash,strike;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
- #include <map_fragment>
- vec2 p=vMapUv;
- float glass=smoothstep(.004,.038,diffuseColor.b)*(1.-smoothstep(.52,.649,p.y));
- float mist=texture2D(map,vec2(.45+.24*sin(p.x*3.+time*.048),.37+p.y*.22)).b;
- float cloud=.78+.25*sin(p.x*12.+p.y*4.+time*.23)+.57*mist;
+// The upper glass is the only retained section of the old window illustration.
+const weather={time:{value:0},flash:{value:0},strike:{value:.54}}
+const glassArt=loader.load('eclipse.jpg')
+glassArt.colorSpace=T.SRGBColorSpace
+glassArt.repeat.y=.251
+glassArt.offset.y=.749
+const windowMat=new T.MeshBasicMaterial({map:glassArt})
+const rainMat=new T.ShaderMaterial({
+ transparent:true,depthWrite:false,uniforms:weather,
+ vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec2 p;uniform float time,flash;
+ void main(){
  float lane=floor(p.x*215.);
  float seed=fract(sin(lane*12.33)*3421.);
- float streak=fract(p.y*2.+seed*7.+time*(.65+seed));
+ float streak=fract(p.y*1.5+seed*7.+time*(.65+seed));
  float rain=smoothstep(.96,1.,streak)*smoothstep(.34,.49,fract(p.x*215.))*step(.45,seed);
- float path=strike+.085*(p.y-.38)+.016*sin(p.y*51.)+.006*sin(p.y*162.)+.003*sin(p.y*397.);
+ gl_FragColor=vec4(.54,.76,1.,.019+rain*(.38+flash*.28));
+ }`
+})
+const valley=loader.load('valley.jpg')
+valley.colorSpace=T.SRGBColorSpace
+valley.wrapS=T.MirroredRepeatWrapping
+const skyMat=new T.MeshBasicMaterial({map:valley,side:T.BackSide})
+skyMat.onBeforeCompile=shader=>{
+ Object.assign(shader.uniforms,weather)
+ shader.vertexShader='varying vec3 skyPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n skyPos=position;')
+ shader.fragmentShader='varying vec3 skyPos;uniform float time,flash,strike;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ vec3 d=normalize(skyPos);
+ vec2 p=vec2(.5+atan(d.x,-d.z)/2.15,.26+asin(d.y)/.96);
+ float cloud=smoothstep(.39,.59,p.y);
+ vec2 uvSky=p+vec2(.035*sin(.056*time)*cloud,0.);
+ vec3 sky=texture2D(map,uvSky).rgb;
+ float path=strike+.076*(p.y-.46)+.006*sin(p.y*126.+strike*94.)+.002*sin(p.y*303.)+.0005*sin(p.y*793.);
  float dist=abs(p.x-path);
- float bolt=(1.-smoothstep(.0006,.003,dist))*(1.-smoothstep(.14,.19,abs(p.y-.35)));
- vec3 sky=diffuseColor.rgb*cloud+vec3(.4,.62,.95)*rain*.25;
- sky+=flash*vec3(.66,.82,1.)*(bolt*3.+.38*exp(-8.*dist)+diffuseColor.b*.65);
- diffuseColor.rgb=mix(diffuseColor.rgb,sky,glass);
+ float width=max(.00064,fwidth(p.x)*1.22);
+ float bolt=(1.-smoothstep(0.,width,dist))*smoothstep(.355,.389,p.y)*(1.-smoothstep(.52,.61,p.y));
+ sky+=flash*vec3(.65,.82,1.)*(bolt*3.+.36*exp(-39.*dist)+sky.b*.6);
+ diffuseColor.rgb=sky;
  `)
+}
+meshOutside()
+function meshOutside(){
+ const shell=new T.Mesh(new T.SphereGeometry(39,64,40),skyMat)
+ shell.position.set(0,2,-8);scene.add(shell)
 }
 let nextFlash=6,age=10,elapsed=0
 function storm(dt){
  elapsed+=dt;age+=dt
  if(elapsed>=nextFlash){
   nextFlash=elapsed+10+rnd()*16;age=0
-  weather.strike.value=[.24,.51,.67,.83][Math.floor(rnd()*4)]
+  weather.strike.value=[.411,.463,.529,.578][Math.floor(rnd()*4)]
  }
- const pulse=lightning?Math.min(1,age/.09)*Math.exp(-Math.max(0,age-.09)*3.8):0
+ const pulse=lightning&&age<1.5?Math.min(1,age/.09)*Math.exp(-Math.max(0,age-.09)*3.8):0
  weather.time.value=elapsed;weather.flash.value=pulse
  moon.intensity=130+430*pulse
- moon.position.x=(weather.strike.value-.5)*6*pulse
+ moon.position.x=(weather.strike.value-.5)*30*pulse
 }
 const brass=new T.MeshPhongMaterial({color:0xb08042,specular:0x9c7342,shininess:48})
 const leather=new T.MeshPhongMaterial({color:0x361818,specular:0x745346,shininess:16})
@@ -112,7 +134,39 @@ for(const [x,z,w,d] of [[3,.65,2,2],[3,3.35,2,2],[3,2,1.6,1.6],[-3,1,4,4],[0,-6,
 box(0,-.11,0,12,.2,16,tiles);box(0,5,8,12,10,.3,oak);box(0,10,0,12,.2,16,ink)
 for(let z of [-4,0,4])box(0,0,z,3,.012,4,rug)
 box(0,.012,0,.026,.01,15,gold)
-box(0,5,-8,12,10,.2,stone);box(0,4.65,-7.85,7.6,.1+7.5,.04,windowMat)
+// Cut an opening through the end wall, with deep stone reveals and real mullions.
+for(const s of [-1,1])box(s*4.9,5,-8,2.2,10,.36,stone)
+box(0,.425,-8,7.6,.85,.36,stone)
+box(0,9.225,-8,7.6,1.55,.36,stone)
+box(0,.83,-7.94,7.85,.13,.62,stone)
+mesh(new T.PlaneGeometry(7.6,1.91),windowMat,0,7.495,-7.94,scene)
+mesh(new T.PlaneGeometry(7.6,5.7),rainMat,0,3.7,-7.94,scene)
+box(0,6.55,-7.93,7.65,.095,.19,ink)
+for(let i=0;i<=7;i++){
+ const x=(i/7-.5)*7.6
+ rod([x,.85,-7.93],[x,5.72,-7.93],.083,ink)
+ for(const y of [1,5.61,5.72])rod([x,y,-7.93],[x,y+.067,-7.93],.112,gold)
+ if(i===7)continue
+ for(const side of [-1,1])for(let j=0;j<8;j++){
+  const pt=k=>[x+3.8/7+side*3.8/7*(1-(k/8)**2),5.7+.86*k/8,-7.93]
+  rod(pt(j),pt(j+1),.069,ink)
+ }
+}
+// Nearby towers have separate silhouettes, rooflines and warm slit windows.
+const lit=new T.MeshBasicMaterial({color:0xffbd6a})
+for(const [x,z,y,r] of [[-5.4,-17,2.75,1.05],[-7.5,-20,2.4,.73],[-4.2,-18,1.3,.5],[6.9,-24,3.1,1.3],[5.3,-23,2,.68],[8.4,-21,2.6,.84]]){
+ const masonry=new T.MeshBasicMaterial({color:z<-21?0x35496a:0x263657,map:ashlar.map})
+ const roof=new T.MeshBasicMaterial({color:0x142945,map:wood.map})
+ rod([x,-15,z],[x,y,z],r,masonry)
+ for(const h of [y-.25,y-2.2])rod([x,h,z],[x,h+.13,z],r*1.11,roof)
+ mesh(new T.ConeGeometry(r*1.14,r*2.65,10),roof,x,y+r*1.325,z)
+ rod([x,y+2*r,z],[x,y+3.12*r,z],.024,roof)
+ for(let k=0;k<10;k++)for(let j=0;j<4;j++){
+  const a=k*tau/10
+  box(x+r*Math.sin(a),y-.94-j*1.79,z+r*Math.cos(a),.105,.43,.05,(k+j*7)%4===0?lit:roof).rotation.y=a
+ }
+}
+
 
 
 for(let s of [-1,1]){
@@ -383,7 +437,7 @@ function walk(dt,session){
  forward.y=0
  if(forward.lengthSq()<.001)return
  forward.normalize()
- const step=1.35*dt*(Math.min(length,1)-.16)/(.84*length)
+ const step=(stair?1.35:1.6)*dt*(Math.min(length,1)-.16)/(.84*length)
  const dx=step*(ahead*forward.x-side*forward.z)
  const dz=step*(ahead*forward.z+side*forward.x)
  move(dx,dz,step*ahead*.72)
