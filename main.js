@@ -19,7 +19,43 @@ function surface(file,repeat,colour,bump){
 }
 const wood=surface('m0',[1,1],0xffffff,.016)
 const ashlar=surface('m1',[3,3],0xb9b3aa,.05)
-const spines=surface('m3',[1,1],0xffffff,.012)
+// One atlas for 64 individually tooled spines. Keep the original leather grain.
+const bookCanvas=document.createElement('canvas')
+bookCanvas.width=bookCanvas.height=2048
+const bindingMap=new T.CanvasTexture(bookCanvas)
+bindingMap.colorSpace=T.SRGBColorSpace;bindingMap.anisotropy=4
+const spines=new T.MeshPhongMaterial({map:bindingMap,bumpMap:bindingMap,bumpScale:.004,shininess:12})
+const titles=['LUNAR ATLAS','STAR LORE','ORBITAL TABLES','THE MERIDIAN','ECLIPSES','NIGHT SKIES','THE AETHER','ASTROLABES','SOLAR WINDS','THE ZODIAC','OPTICS','MAGNETISM','THE TIDES','COMETS','THE CELESTIAL SEA','ALCHEMY']
+loader.load('m3.jpg',tex=>{
+ const a=bookCanvas.getContext('2d'),im=tex.image
+ for(let n=0;n<64;n++){
+  a.save();a.translate(128*(n%16),512*Math.floor(n/16))
+  a.drawImage(im,(n%9)*im.width/9,im.height*.1,im.width/9,im.height*.87,0,0,128,512)
+  a.fillStyle=['#57142088','#0c343c99','#381a1380','#20234e88','#58442788','#072b1e80','#46214488'][n%7];a.fillRect(0,0,128,512)
+  const shade=a.createLinearGradient(0,0,128,0)
+  ;['#090200e6','#fff1aa33','#00000000','#100500cc'].forEach((c,i)=>shade.addColorStop([0,.21,.6,1][i],c))
+  a.fillStyle=shade;a.fillRect(0,0,128,512)
+  a.strokeStyle='#d5ae67';a.fillStyle='#fce39f';a.lineWidth=2
+  a.strokeRect(13,13,102,486)
+  for(const y of [32,75,360,451,478]){
+   a.fillStyle='#1d0d09';a.fillRect(0,y,128,10);a.fillStyle='#c19758';a.fillRect(0,y,128,3)
+  }
+  a.fillStyle='#140e0ecc';a.fillRect(24,97,80,246);a.strokeRect(24,97,80,246)
+  a.fillStyle='#ffe1a0';a.textAlign='center';a.font='bold 26px Georgia'
+  a.fillText(['I','II','III','IV'][n%4],64,432)
+  a.translate(64,220);a.rotate(-pi/2);a.fillText(titles[(n*7+Math.floor(n/16))%16],0,9,220)
+  a.restore()
+ }
+ bindingMap.needsUpdate=true;tex.dispose()
+})
+function bind(book){
+ const uv=book.geometry.attributes.uv,n=Math.floor(rnd()*64)
+ for(let i=0;i<uv.count;i++){
+  const horizontal=Math.abs(book.geometry.attributes.normal.getY(i))>.9
+  const v=horizontal?.031+.018*uv.getY(i):.008+.984*uv.getY(i)
+  uv.setXY(i,((n%16)+.012+.976*uv.getX(i))/16,(3-Math.floor(n/16)+v)/4)
+ }
+}
 const rug=surface('m2',[1,1],0xcda889,.009)
 // The upper glass is the only retained section of the old window illustration.
 const weather={time:{value:0},flash:{value:0},strike:{value:.54},shape:{value:new T.Vector4(.06,97,1,.4)}}
@@ -203,11 +239,12 @@ for(let s of [-1,1]){
  if(s===1&&z===2&&row<8)continue
  const y=.08+row*.46+(row>=8?.54:0)
  box(s*5.54,y,z,.62,.07,3.75,oak)
- for(let b=-1.68;b<1.68;b+=.124){
+ for(let b=-1.71;b<1.69;){
+ const w=.072+rnd()*.065
  const h=.3+rnd()*.105
- const book=box(s*(5.54+rnd()*.05),y+h/2+.03,z+b,.48,h,.12,spines)
- const uv=book.geometry.attributes.uv, col=Math.floor(rnd()*9)
- for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+col)/9)
+ const book=box(s*(5.54+rnd()*.05),y+h/2+.03,z+b+w/2,.48,h,w,spines)
+ b+=w+.004
+ bind(book)
 
 
  }
@@ -260,15 +297,15 @@ for(let i=0;i<70;i++){
 }
 const fire=new T.PointLight(0xff7b27,18,8);fire.position.set(4,1.1,2);scene.add(fire)
 const flames=new T.ShaderMaterial({
- uniforms:{clock:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+ uniforms:{clock:{value:0},blue:{value:false}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`varying vec2 v;uniform float clock;
+ fragmentShader:`varying vec2 v;uniform float clock;uniform bool blue;
  float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.54);}
  float noise(vec2 p){vec2 f=fract(p);vec2 i=floor(p);p=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),p.x),mix(hash(i+vec2(0,1)),hash(i+1.),p.x),p.y);}
  void main(){vec2 p=v*vec2(12.,4.)-vec2(0.,clock*2.6);
  float n=noise(p)*.6+noise(p*2.2)*.3+noise(p*5.)*.1;
  float f=1.65*n-v.y*1.28-.9*pow(abs(v.x*2.-1.),3.)-.14;
- gl_FragColor=vec4(1.,.14+f*.82,.025+f*f*.53,smoothstep(.0,.31,f)*smoothstep(0.,.15,v.y));}`
+ gl_FragColor=vec4(blue?vec3(.08+f*f,.41+f*.7,1.):vec3(1.,.14+f*.82,.025+f*f*.53),smoothstep(.0,.31,f)*smoothstep(0.,.15,v.y));}`
 })
 for(let x of [4.86,5.17])mesh(new T.PlaneGeometry(2.2,1.64),flames,x,1.09,2,scene).rotation.y=-pi/2
 
@@ -499,14 +536,20 @@ function rail(x,z,X,Z){
 for(const z of [-.48,.72])rail(-4,z,-2.5,z)
 rail(-4,6.15,4,6.15)
 const ends=[new T.Vector3(-1.62,0,2.55),new T.Vector3(-4.44,deck,.12)]
-const guide=new T.MeshBasicMaterial({color:0xffcf77})
-for(const v of ends){
- const heading=v.y?pi/2:0
- for(let j of [-1,1]){
-  const x=v.x+Math.sin(heading)*.11,z=v.z-Math.cos(heading)*.11
-  rod([x,v.y+.032,z],[v.x+j*.13*Math.cos(heading)-.08*Math.sin(heading),v.y+.032,v.z+j*.13*Math.sin(heading)+.08*Math.cos(heading)],.017,guide)
+// Distinctive newel lanterns at the stair entrances double as travel controls.
+const lamps=[new T.Vector3(-1.255,1.37,1),new T.Vector3(-3.94,deck+1.26,.72)]
+const lanternGlass=new T.MeshBasicMaterial({color:0xffdc86})
+for(const v of lamps){
+ const {x,y,z}=v
+ rod([x,y-.34,z],[x,y-.12,z],.038,gold)
+ rod([x,y-.12,z],[x,y+.12,z],.078,lanternGlass)
+ for(const h of [-.14,.12])rod([x,y+h,z],[x,y+h+.025,z],.104,gold)
+ mesh(new T.ConeGeometry(.112,.122,8),oak,x,y+.201,z)
+ bead(x,y+.27,z,.026)
+ for(let j=0;j<6;j++){
+  const X=x+.083*Math.sin(j*tau/6),Z=z+.083*Math.cos(j*tau/6)
+  rod([X,y-.12,Z],[X,y+.12,Z],.008,iron)
  }
- for(const r of [.29,.34])ring(v.x,v.y+.025,v.z,r,.016,new T.MeshBasicMaterial({color:0xffcd79}),scene).rotation.x=pi/2
 }
 const glow=paint(a=>{
  const grad=a.createRadialGradient(512,512,0,512,512,512)
@@ -515,7 +558,7 @@ const glow=paint(a=>{
 }).map
 const halo=new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
 candles.forEach(c=>{const s=new T.Sprite(halo);s.position.y=.397;s.scale.setScalar(.72);c.add(s);c.userData.glow=s})
-const blaze=new T.Sprite(halo);blaze.position.set(4.6,.84,2);blaze.scale.set(4,3,1);scene.add(blaze)
+const blaze=new T.Sprite(halo.clone());blaze.position.set(4.6,.84,2);blaze.scale.set(4,3,1);scene.add(blaze)
 // Gallery mouldings, recessed panels and clustered stone shafts
 for(let s of [-1,1]){
  for(let z=-8;z<=8;z+=4){
@@ -571,6 +614,19 @@ function framePanel(x,y,z,w,h,b,m){
   box(x,y+s*h/2,z,w,b,b,m)
  }
 }
+// Pull-out catalogue drawers with parchment cards and inset pulls.
+const drawers=[]
+function drawer(x,y){
+ const g=new T.Group();scene.add(g);g.position.set(x,y,7.128)
+ box(0,0,0,.575,.21,.081,oak,g)
+ box(0,.028,-.048,.18,.072,.019,brass,g)
+ box(0,.028,-.064,.144,.046,.018,0xceae7c,g)
+ mesh(new T.SphereGeometry(.032,10,8),brass,0,-.048,-.081,g)
+ box(0,-.084,.18,.54,.025,.31,oak,g)
+ for(const s of [-1,1])box(s*.26,-.01,.18,.022,.16,.3,oak,g)
+ for(let k=0;k<5;k++)box(0,.007,.067+k*.052,.46,.14,.012,k%2?0xb99863:0xe6cd98,g)
+ drawers.push({g,open:false})
+}
 const aged=surface('m0',[1,2],0x996e56,.009)
 const glowGlass=new T.MeshBasicMaterial({color:0xffe1a2})
 box(0,1.86,7.74,3.65,3.72,.18,ink)
@@ -609,8 +665,7 @@ for(const side of [-1,1]){
    while(u<1.4){
     const w=.055+rnd()*.072,h=.26+rnd()*.126
     const book=box(centre+bay*(u+w/2),y+.034+h/2,7.477+rnd()*.06,w,h,.415,spines)
-    const uv=book.geometry.attributes.uv,col=Math.floor(rnd()*9)
-    for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+col)/9)
+    bind(book)
     u+=w+.005
    }
   }
@@ -618,10 +673,7 @@ for(const side of [-1,1]){
  box(centre,.4,7.49,3.12,.8,.67,aged)
  for(let i=-2;i<=2;i++)for(let j=0;j<3;j++){
   const px=centre+i*.596,y=.18+j*.23
-  box(px,y,7.128,.575,.21,.081,oak)
-  box(px,y+.028,7.08,.18,.072,.019,gold)
-  box(px,y+.028,7.064,.144,.046,.018,0xceae7c)
-  bead(px,y-.048,7.047,.032)
+  drawer(px,y)
  }
  box(centre,.8,7.38,3.19,.075,.87,oak)
  const gx=side*2.83
@@ -633,7 +685,11 @@ for(const side of [-1,1]){
  ring(gx,1.16,7.28,.211,.009,gold).rotation.x=1.25
  for(let j=0;j<5;j++){
   const bx=side*4.22,y=.879+j*.083
-  box(bx,y,7.27,.59-j*.03,.076,.39,[0x631f14,0x243537,oak][j%3]).rotation.y=Math.sin(j)*.14
+  const w=.59-j*.03,m=[0x631f14,0x243537,oak][j%3]
+  box(bx,y,7.27,w-.025,.057,.36,0xb3996a)
+  for(const t of [-1,1])box(bx,y+t*.033,7.27,w,.009,.39,m)
+  rod([bx-w/2,y,7.094],[bx+w/2,y,7.094],.038,m)
+  for(const t of [-.42,-.33,.33,.42])rod([bx+w*t,y,7.094],[bx+w*t+.012,y,7.094],.04,gold)
  }
  // Bracket lanterns flank the doorway.
  const lx=side*1.76
@@ -682,6 +738,54 @@ for(let i=0;i<=7;i++){
   bead(a,1.376,-7.94,.021)
  }
 }
+// Reuse one instanced mesh per drawer component across both banks.
+const drawerParts=drawers[0].g.children.map((part,j)=>{
+ const batch=new T.InstancedMesh(part.geometry,part.material,drawers.length)
+ batch.frustumCulled=false;scene.add(batch)
+ return batch
+})
+for(const d of drawers){scene.remove(d.g);d.dirty=true}
+function slideCards(dt){
+ let changed=false
+ drawers.forEach((d,i)=>{
+  const goal=d.open?6.89:7.128
+  if(!d.dirty&&d.g.position.z===goal)return
+  const z=d.g.position.z
+  d.g.position.z=Math.abs(goal-z)<.001?goal:T.MathUtils.damp(z,goal,13,dt)
+  d.dirty=false;changed=true;d.g.updateMatrixWorld(true)
+  drawerParts.forEach((batch,j)=>batch.setMatrixAt(i,d.g.children[j].matrixWorld))
+ })
+ if(changed)drawerParts.forEach(b=>b.instanceMatrix.needsUpdate=true)
+}
+slideCards(0)
+const dialStars=new T.Group();dialStars.position.set(0,2.32,7.24);scene.add(dialStars)
+const starlight=new T.MeshBasicMaterial({color:0x8dfaff})
+for(let j=0;j<12;j++){
+ const a=j*tau/12
+ mesh(new T.OctahedronGeometry(j%3?.03:.054),starlight,.615*Math.cos(a),.615*Math.sin(a),0,dialStars)
+}
+for(const r of [.395,.67])ring(0,0,0,r,.006,starlight,dialStars)
+dialStars.visible=false
+function enchant(p){
+ if(p.z>7.17&&Math.hypot(p.x,p.y-2.32)<.76){
+  dialStars.visible=!dialStars.visible
+  if(dialStars.visible)for(const c of candles)if(!c.visible)c.userData.cooldown=0
+ }
+ if(p.x>4.23&&Math.abs(p.z-2)<1.91&&p.y<3.13){
+  const blue=!flames.uniforms.blue.value
+  flames.uniforms.blue.value=blue
+  fire.color.setHex(blue?0x35bbff:0xff7b27)
+  blaze.material.color.setHex(blue?0x47cfff:0xffffff)
+ }
+}
+function touchAt(p){
+ if(p.distanceTo(orb.position)<.505)return orb
+ if(p.z>6.66)for(const d of drawers){
+  const v=d.g.position
+  if(Math.abs(v.x-p.x)<.245&&Math.abs(v.y-p.y)<.102&&Math.abs(v.z-.07-p.z)<.1)return d
+ }
+ return null
+}
 const solids=[]
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
@@ -727,7 +831,7 @@ function move(dx,dz,advance){
  let {x,z}=eyePos
  const v=ends[Number(upper)]
  const entering=upper?dx>Math.abs(dz): -dz>Math.abs(dx)
- if(advance>0&&entering&&Math.abs(x-v.x)<.27&&Math.abs(z-v.z)<.29){
+ if(advance>0&&entering&&Math.abs(x-v.x)<(upper?.36:.56)&&Math.abs(z-v.z)<(upper?.55:.44)){
   const start=upper?total:0
   stair={x,z,d:start,start,sign:upper?-1:1,offsetX:x-v.x,offsetZ:z-v.z}
   traverse(advance)
@@ -859,7 +963,7 @@ function target(){
  if(stair)return null
  floor.constant=upper?-deck:0
  const gate=ends[Number(upper)]
- if(mode!=="Walk"&&ray.ray.intersectsSphere(new T.Sphere(gate,.32)))return gate
+ if(mode!=="Walk"&&ray.ray.intersectsSphere(new T.Sphere(lamps[Number(upper)],.24)))return gate
  if(ray.ray.intersectsSphere(new T.Sphere(orb.position,.48))&&ray.ray.origin.distanceTo(orb.position)<5)return orb
  if(mode==="Walk")return null
  const v=ray.ray.intersectPlane(floor,new T.Vector3())
@@ -876,35 +980,63 @@ function act(v){
  if(v===orb){spinning=!spinning;orb.rotation.y+=.4}
  else if(v){const eye=(renderer.xr.isPresenting?renderer.xr.getCamera():camera).getWorldPosition(new T.Vector3());rig.position.x+=v.x-eye.x;rig.position.z+=v.z-eye.z}
 }
-// Assemble each hand pose into one draw call. Local -Z follows the pointing ray.
-const handMat=new T.MeshBasicMaterial({color:0x92dcff,transparent:true,opacity:.39,depthWrite:false})
-function handShape(closed){
- const parts=[]
- function pad(x,y,z,w,h,d){
-  const g=new T.SphereGeometry(1,12,8)
-  parts.push(g.scale(w,h,d).translate(x,y,z).toNonIndexed())
+// Articulated controller hands. The three joints of each digit rotate in sequence.
+const handMat=new T.MeshPhongMaterial({color:0xa8daff,emissive:0x225979,transparent:true,opacity:.68,depthWrite:false,shininess:28})
+const skinBall=new T.SphereGeometry(1,12,9)
+function anatomy(root){
+ const palm=new T.Group(),pieces=[]
+ function tissue(parent,x,y,z,w,h,d){
+  const m=mesh(skinBall,handMat,x,y,z,parent);m.scale.set(w,h,d);pieces.push(m);return m
  }
- function bone(a,b,r){
-  const start=new T.Vector3(...a),end=new T.Vector3(...b)
-  const dir=end.clone().sub(start),mid=start.lerp(end,.5)
-  const g=new T.CapsuleGeometry(r,dir.length(),3,8)
-  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()))
-  parts.push(g.translate(mid.x,mid.y,mid.z).toNonIndexed())
- }
- pad(.029,0,.006,.021,.047,.058)
- pad(.024,-.008,.062,.026,.034,.04)
+ tissue(palm,.023,0,.008,.018,.044,.053)
+ tissue(palm,.015,.018,.028,.019,.025,.034).rotation.x=.25
+ tissue(palm,.022,-.004,.055,.021,.032,.037)
+ const fingers=[]
  for(let i=0;i<4;i++){
-  const y=.031-i*.021,z=-.036+i*.004
-  const f=closed?1:.18+i*.07
-  const p=[[.029,y,z],[.023-.016*f,y,z-.034],[.02-.039*f,y,z-.061+.032*f],[.017-.044*f,y,z-.078+.074*f]]
-  for(let j=0;j<3;j++)bone(p[j],p[j+1],.0105-j*.0008-i*.00035)
+  let parent=palm
+  const chain=[],size=[.95,1,.94,.76][i]
+  for(const [j,len] of [.039,.026,.021].entries()){
+   const joint=new T.Group();parent.add(joint)
+   if(!j)joint.position.set(.023,.03-i*.019,-.029+[0,-.006,-.003,.007][i])
+   else joint.position.z=-chain[j-1].userData.len
+   const r=(.0105-j*.001)*Math.sqrt(size),l=len*size
+   joint.userData.len=l
+   tissue(joint,0,0,-l*.5,r,r,l*.5+.009)
+   tissue(joint,0,0,0,r,r,r)
+   chain.push(joint);parent=joint
+  }
+  fingers.push(chain)
  }
- const joint=closed?[-.018,.033,.014]:[-.014,.057,.005]
- bone([.021,.021,.036],joint,.015)
- bone(joint,closed?[-.028,.027,-.02]:[-.03,.066,-.023],.012)
- return mergeGeometries(parts)
+ const thumb=new T.Group(),tip=new T.Group()
+ palm.add(thumb);thumb.position.set(.012,.024,.029);thumb.add(tip);tip.position.z=-.036
+ tissue(thumb,0,0,-.018,.014,.014,.026)
+ tissue(tip,0,0,-.016,.011,.012,.022)
+ const skin=new T.InstancedMesh(skinBall,handMat,pieces.length)
+ skin.frustumCulled=false;root.add(skin)
+ // Only blend the outer surface, avoiding bright overlapping joints.
+ const depth=new T.InstancedMesh(skinBall,new T.MeshBasicMaterial({colorWrite:false,transparent:true,depthWrite:true}),pieces.length)
+ depth.instanceMatrix=skin.instanceMatrix;depth.frustumCulled=false
+ depth.renderOrder=70;skin.renderOrder=71;root.add(depth)
+ let index=0,grip=0
+ return (side,trigger,squeeze,holding,dt)=>{
+  skin.scale.x=depth.scale.x=side
+  const k=1-Math.exp(-22*dt)
+  index+=((holding?.64+.36*trigger:trigger)-index)*k
+  grip+=((holding?.81+.19*squeeze:squeeze)-grip)*k
+  fingers.forEach((chain,i)=>{
+   const curl=i?grip:index
+   chain[0].rotation.x=(1.3-i)*.105*(1-curl)
+   chain[0].rotation.y=.08+i*.045+curl*.95
+   chain[1].rotation.y=.14+curl*1.36
+   chain[2].rotation.y=.09+curl*.85
+  })
+  thumb.rotation.set(.68-.47*grip,.78+.21*grip,0)
+  tip.rotation.y=-.25-.86*grip
+  palm.updateMatrixWorld(true)
+  pieces.forEach((m,j)=>skin.setMatrixAt(j,m.matrixWorld))
+  skin.instanceMatrix.needsUpdate=true
+ }
 }
-const poses=[handShape(false),handShape(true)]
 const wand=new T.Group()
 const crystal=new T.MeshBasicMaterial({color:0x98faff})
 function shaft(start,end,r1,r2,mat){
@@ -936,7 +1068,30 @@ const gleam=new T.Sprite(new T.SpriteMaterial({map:glow,color:0x48eaff,transpare
 gleam.position.z=-.51;wand.add(gleam)
 let owner=null
 const gripZone=new T.Box3(new T.Vector3(-.52,1.015,-5.66),new T.Vector3(.38,1.31,-5.34))
+let flight=null
+function summon(hand){
+ if(owner||flight||panel.visible)return
+ flight={hand,start:wand.position.clone(),q:wand.quaternion.clone(),time:0,duration:.38+Math.min(.52,hand.getWorldPosition(new T.Vector3()).distanceTo(rest)*.045)}
+}
+const destination=new T.Vector3(),rotation=new T.Quaternion()
+function fly(dt){
+ const f=flight
+ if(!f||panel.visible)return
+ f.time+=dt
+ const u=Math.min(1,f.time/f.duration),t=u*u*(3-2*u)
+ f.hand.getWorldPosition(destination);f.hand.getWorldQuaternion(rotation)
+ if(f.hand===camera){
+  destination.add(new T.Vector3(.14,-.135,-.29).applyQuaternion(rotation))
+  rotation.multiply(new T.Quaternion().setFromEuler(new T.Euler(.09,.12,0)))
+ }
+ wand.position.lerpVectors(f.start,destination,t)
+ wand.position.y+=Math.sin(pi*t)*Math.min(.75,.12*f.start.distanceTo(destination))
+ wand.quaternion.slerpQuaternions(f.q,rotation,t)
+ if(rnd()<dt*42)scatter(wand.position,1,.26)
+ if(u===1)equip(f.hand)
+}
 function equip(holder){
+ flight=null
  owner=holder
  if(!holder){
   scene.add(wand);wand.position.copy(rest);wand.rotation.set(0,-pi/2,0)
@@ -952,7 +1107,7 @@ function equip(holder){
 }
 equip(null)
 function aimedAtWand(r){
- return !owner&&!panel.visible&&!stair&&r.origin.distanceTo(rest)<5&&r.intersectsBox(gripZone)
+ return !owner&&!flight&&!panel.visible&&!stair&&r.origin.distanceTo(rest)<17&&r.intersectsBox(gripZone)
 }
 const shots=[],sparks=[],bursts=[]
 const starGeo=new T.IcosahedronGeometry(1,0)
@@ -1010,6 +1165,7 @@ function scatter(p,n,speed,normal=null,waxChip=false){
 }
 function explode(b,candle){
  const p=b.ball.position,normal=candle?b.dir.clone().negate():b.normal
+ if(!candle)enchant(p)
  if(candle){
   candle.visible=false;candle.userData.cooldown=20
   scatter(p,17,2.2,null,true)
@@ -1115,7 +1271,7 @@ function animateMagic(t,dt){
  if(debris.instanceColor)debris.instanceColor.needsUpdate=true
 }
 window.addEventListener('keydown',e=>{
- if(!e.repeat&&!panel.visible&&!renderer.xr.isPresenting&&e.code==='KeyE')equip(owner?null:camera)
+ if(!e.repeat&&!panel.visible&&!renderer.xr.isPresenting&&e.code==='KeyE')(owner||flight?equip(null):summon(camera))
 })
 const hands=[0,1].map(i=>{
  const c=renderer.xr.getController(i);rig.add(c)
@@ -1126,17 +1282,20 @@ const hands=[0,1].map(i=>{
  function aim(){c.updateWorldMatrix(true,false);ray.setFromXRController(c);return target()}
  const grip=renderer.xr.getControllerGrip(i);rig.add(grip)
  const hand=new T.Group();rig.add(hand);hand.visible=false
- const palm=mesh(poses[0],handMat,0,0,0,hand)
- const cuff=ring(.024,-.008,.074,.032,.0025,crystal,hand);cuff.scale.y=1.13
+ const pose=anatomy(hand),probe=new T.Vector3()
+ let previous=performance.now(),touching=null
+ const cuff=ring(.024,-.005,.062,.030,.0025,crystal,hand);cuff.scale.y=1.13
  let side=i===0?-1:1
  c.addEventListener('connected',e=>{hand.userData.pad=e.data.gamepad;side=e.data.handedness==='left'?-1:1})
- c.addEventListener('disconnected',()=>{if(owner===hand)equip(null);hand.visible=false})
+ c.addEventListener('disconnected',()=>{if(owner===hand||flight?.hand===hand)equip(null);hand.visible=false})
  function follow(){
   hand.visible=c.visible&&renderer.xr.isPresenting
   hand.position.copy(grip.visible?grip.position:c.position)
   hand.quaternion.copy(c.quaternion)
-  palm.scale.x=side;cuff.position.x=side*.024
-  palm.geometry=poses[Number(owner===hand)]
+  cuff.position.x=side*.022
+  const now=performance.now(),buttons=hand.userData.pad?.buttons
+  pose(side,buttons?.[0]?.value||0,buttons?.[1]?.value||0,owner===hand,(now-previous)*.001)
+  previous=now
   hand.updateWorldMatrix(true,true)
  }
  c.addEventListener('squeezestart',()=>{
@@ -1144,18 +1303,30 @@ const hands=[0,1].map(i=>{
   follow()
   if(owner===hand){equip(null);return}
   c.updateWorldMatrix(true,false);ray.setFromXRController(c)
-  if(!owner&&(aimedAtWand(ray.ray)||hand.getWorldPosition(new T.Vector3()).distanceTo(rest)<.28))equip(hand)
+  if(aimedAtWand(ray.ray)||hand.getWorldPosition(new T.Vector3()).distanceTo(rest)<.85)summon(hand)
  })
  c.addEventListener('selectstart',()=>{
   follow()
   if(!panel.visible&&owner===hand){cast();return}
   const hit=aim()
-  if(aimedAtWand(ray.ray)){equip(hand);return}
+  if(flight?.hand===hand&&!panel.visible)return
+  if(aimedAtWand(ray.ray)){summon(hand);return}
   act(hit)
  })
  return ()=>{
   follow();mark.visible=false;line.visible=false
   if(!hand.visible||(!panel.visible&&owner===hand))return
+  if(!panel.visible&&!stair&&!flight){
+   probe.set(side*.018,.022,-.098).applyMatrix4(hand.matrixWorld)
+   const touched=touchAt(probe)
+   if(!touching&&touched){
+    if(touched===orb)spinning=!spinning
+    else touched.open=!touched.open
+    hand.userData.pad?.hapticActuators?.[0]?.pulse?.(.27,42)?.catch?.(()=>{})
+   }
+   if(touched)touching=touched
+   else if(touching===orb||probe.z<6.63||Math.abs(probe.x-touching?.g.position.x)>.31)touching=null
+  }
   const v=aim()
   line.material.depthTest=!panel.visible
   const pickup=aimedAtWand(ray.ray)
@@ -1163,7 +1334,7 @@ const hands=[0,1].map(i=>{
   line.visible=!!v||pickup
   if(pickup){line.scale.z=ray.ray.origin.distanceTo(rest);return}
   if(panel.visible){if(v)line.scale.z=v.distance;return}
-  if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v);if(v!==orb){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}
+  if(v){line.scale.z=ray.ray.origin.distanceTo(v===orb?orb.position:v===ends[Number(upper)]?lamps[Number(upper)]:v);if(v!==orb&&!ends.includes(v)){mark.visible=true;mark.position.copy(v);mark.position.y=v.y+.03}}
  }
 })
 const screen=renderer.domElement
@@ -1171,7 +1342,7 @@ let drag
 screen.onpointerdown=e=>{drag=[e.clientX,e.clientY,camera.rotation.y,camera.rotation.x];screen.setPointerCapture(e.pointerId)}
 camera.rotation.order='YXZ'
 screen.onpointermove=e=>{if(drag&&!panel.visible){camera.rotation.y=drag[2]-(e.clientX-drag[0])*.004;camera.rotation.x=T.MathUtils.clamp(drag[3]-(e.clientY-drag[1])*.004,-1.4,1.4)}}
-screen.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);if(!panel.visible&&owner===camera)cast(ray.ray);else if(aimedAtWand(ray.ray))equip(camera);else act(target())}drag=null}
+screen.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);if(!panel.visible&&owner===camera)cast(ray.ray);else if(aimedAtWand(ray.ray))summon(camera);else if(!flight||panel.visible)act(target())}drag=null}
 const enter=document.querySelector('button')
 navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok){enter.disabled=false;enter.textContent='Enter VR'}}).catch(()=>{})
 enter.onclick=async()=>{try{
@@ -1179,7 +1350,7 @@ enter.onclick=async()=>{try{
  session.addEventListener('end',()=>{equip(null);toggle(false);held=false;upper=false;stair=null;rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
  equip(null);toggle(false);await renderer.xr.setSession(session)
 }catch(e){enter.textContent='Retry VR · '+e.name}}
-let last=0
+let previousFrame=0,last=0
 renderer.setAnimationLoop(ms=>{
  const t=ms*.001
  if(spinning)orb.rotation.y+=Math.min(.05,t-last)
@@ -1200,5 +1371,10 @@ renderer.setAnimationLoop(ms=>{
   tip.rotation.x=.073*Math.sin(t*7+i)
   glow.scale.setScalar(.72+flicker*.55)
  })
- hands.forEach(f=>f());renderer.render(scene,camera)
+ hands.forEach(f=>f())
+ const frameDt=Math.min(.08,Math.max(0,t-previousFrame))
+ previousFrame=t
+ fly(frameDt);slideCards(frameDt)
+ if(dialStars.visible)dialStars.rotation.z+=frameDt*.45
+ renderer.render(scene,camera)
 })
