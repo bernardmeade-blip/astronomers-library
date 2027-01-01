@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {mergeGeometries,mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(67,1,.035,60), rig=new T.Group(), renderer=new T.WebGLRenderer({antialias:true})
 document.body.append(renderer.domElement)
 renderer.xr.enabled=true
@@ -7,13 +8,30 @@ renderer.xr.setReferenceSpaceType('local-floor')
 scene.add(rig);rig.add(camera);rig.position.z=6.9;camera.position.y=1.62
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
 onresize=resize;resize()
-const pi=Math.PI, tau=pi*2, rnd=Math.random, stone=0xa89989,oak=0x572d20,gold=0xe9ad55,ink=0x231827
+const pi=Math.PI, tau=pi*2, rnd=Math.random, stone=0xa89989,oak=0x572d20,gold=0xe9ad55,ink=0x160f15
+const loader=new T.TextureLoader()
+function surface(file,repeat,colour,bump){
+ const map=loader.load(file+'.jpg')
+ map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+ map.wrapS=map.wrapT=T.MirroredRepeatWrapping
+ map.repeat.set(...repeat)
+ return new T.MeshPhongMaterial({map,color:colour,bumpMap:map,bumpScale:bump,shininess:18,specular:0x211813})
+}
+const wood=surface('m0',[1,1],0xffffff,.016)
+const ashlar=surface('m1',[3,3],0xb9b3aa,.05)
+const spines=surface('m3',[1,1],0xffffff,.012)
+const rug=surface('m2',[1,1],0xcda889,.009)
+const windowMat=new T.MeshBasicMaterial({map:loader.load('eclipse.jpg',t=>t.colorSpace=T.SRGBColorSpace)})
+const brass=new T.MeshPhongMaterial({color:0xb08042,specular:0x9c7342,shininess:48})
+const leather=new T.MeshPhongMaterial({color:0x361818,specular:0x745346,shininess:16})
+const swatches=new Map([[oak,wood],[stone,ashlar],[gold,brass]])
 const batches=new Map()
 function mesh(g,m,x,y,z,parent){
- if(typeof m==='number')m=new T.MeshPhongMaterial({color:m,shininess:18})
+ m=swatches.get(m)||m
+ if(typeof m==='number'){const key=m;m=new T.MeshPhongMaterial({color:m,shininess:18});swatches.set(key,m)}
  const o=new T.Mesh(g,m);o.position.set(x,y,z)
  if(parent)parent.add(o)
- else{const k=m.map?m:m.color.getHex();if(!batches.has(k))batches.set(k,[m,[]]);batches.get(k)[1].push(o)}
+ else{const k=m;if(!batches.has(k))batches.set(k,[m,[]]);batches.get(k)[1].push(o)}
  return o
 }
 const box=(x,y,z,w,h,d,m,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p)
@@ -28,32 +46,41 @@ function paint(draw,lit=false){
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  return lit?new T.MeshBasicMaterial({map}):new T.MeshPhongMaterial({map})
 }
-const windowMat=paint(a=>{
- const g=a.createRadialGradient(512,370,80,512,370,700)
- ;['#ffecac','#578ad4','#193974','#0a102c'].forEach((c,i)=>g.addColorStop([0,.16,.53,1][i],c))
- a.fillStyle=g;a.fillRect(0,0,1024,1024)
- for(let i=0;i<2600;i++){a.fillStyle='rgba(210,232,255,'+rnd()+')';a.fillRect(rnd()*1024,rnd()*1024,2,2)}
- a.translate(512,370);a.strokeStyle='#ffda86';a.lineWidth=3
- for(let r of [98,107,215,227,345,351,465]){a.beginPath();a.arc(0,0,r,0,tau);a.stroke()}
- for(let i=0;i<96;i++){a.rotate(tau/96);a.beginPath();a.moveTo(101,0);a.lineTo(i%2?145:205,0);a.stroke();if(i%8===0){a.beginPath();a.arc(286,0,57,0,tau);a.stroke()}}
- a.fillStyle='#080e2a';a.beginPath();a.arc(0,0,96,0,tau);a.fill()
-},true)
+
+
+
+
+
+
+
+
+
+
 const tiles=paint(a=>{
  a.fillStyle='#1a1520';a.fillRect(0,0,1024,1024)
  for(let i=0;i<8;i++)for(let j=0;j<8;j++){a.fillStyle='hsl(242,9%,'+(32+rnd()*12)+'%)';a.fillRect(i*128,j*128,126,126)}
  for(let i=0;i<90000;i++){a.fillStyle='#ffffff0b';a.fillRect(rnd()*1024,rnd()*1024,3,2)}
 })
-const rug=paint(a=>{
- a.fillStyle='#751d27';a.fillRect(0,0,1024,1024)
- for(let i of [12,24,75,85,105]){a.strokeStyle='#e7ac61';a.lineWidth=6;a.strokeRect(i,i,1024-2*i,1024-2*i)}
- a.translate(512,512);for(let i=0;i<32;i++){a.rotate(pi/16);a.strokeRect(-210,-210,420,420);a.strokeRect(-75,-75,150,150)}
-})
+const shade=paint(a=>{
+ const g=a.createRadialGradient(512,512,0,512,512,512)
+ g.addColorStop(0,'#000000ef');g.addColorStop(.48,'#0000009c');g.addColorStop(1,'#00000000')
+ a.fillStyle=g;a.fillRect(0,0,1024,1024)
+}).map
+const contact=new T.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false})
+for(const [x,z,w,d] of [[3,.65,2,2],[3,3.35,2,2],[3,2,1.6,1.6],[-3,1,4,4],[0,-6,7,2.8],[5,2,4,6],[-5.6,0,4,26],[5.6,0,4,26]]){
+ mesh(new T.PlaneGeometry(w,d),contact,x,.022,z,scene).rotation.x=-pi/2
+}
+
+
+
+
+
 box(0,-.11,0,12,.2,16,tiles);box(0,5,8,12,10,.3,oak);box(0,10,0,12,.2,16,ink)
-for(let z=-6;z<=6;z+=3)box(0,0,z,3,.012,3,rug)
+for(let z of [-4,0,4])box(0,0,z,3,.012,4,rug)
 box(0,.012,0,.026,.01,15,gold)
 box(0,5,-8,12,10,.2,stone);box(0,4.65,-7.85,7.6,.1+7.5,.04,windowMat)
-for(let i=-4;i<=4;i++)box(i*.95,4.65,-7.8,.07,7.7,.12,ink)
-for(let i=0;i<=5;i++)box(0,.85+i*1.52,-7.77,7.8,.08,.11,ink)
+
+
 for(let s of [-1,1]){
  box(s*6,5,0,.3,10,16,oak)
  box(s*5,4,0,2,.32,16,oak)
@@ -72,9 +99,12 @@ for(let s of [-1,1]){
  const y=.08+row*.46+(row>=8?.54:0)
  box(s*5.54,y,z,.62,.07,3.75,oak)
  for(let b=-1.68;b<1.68;b+=.124){
- const h=.27+rnd()*.14
- box(s*5.57,y+h/2+.03,z+b,.48,h,.114,[0x315052,0x852d26,0x392339,0x995631,0x533829,0x253457][Math.floor(rnd()*6)])
- box(s*5.32,y+.115,z+b,.02,.024,.105,gold)
+ const h=.3+rnd()*.105
+ const book=box(s*(5.54+rnd()*.05),y+h/2+.03,z+b,.48,h,.12,spines)
+ const uv=book.geometry.attributes.uv, col=Math.floor(rnd()*9)
+ for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+col)/9)
+
+
  }
  }
 }
@@ -84,14 +114,47 @@ for(let z of [.55,3.45])box(5,1.3,z,1,2.6,.58,stone)
 for(let y of [.13,2.55,2.87])box(5,y,2,1.45,.26,3.7,y===2.55?gold:stone)
 ring(5.4,1.18,2,1.13,.09,gold).rotation.y=pi/2
 const fire=new T.PointLight(0xff7b27,18,8);fire.position.set(4,1.1,2);scene.add(fire)
-const flames=[]
-for(let i=0;i<24;i++){
- let o=mesh(new T.ConeGeometry(.145,.9,6),new T.MeshBasicMaterial({color:i%2?0xff7223:0xffdf78}),4.86+rnd()*.46,.6,1+rnd()*2,scene);flames.push(o)
+const flames=new T.ShaderMaterial({
+ uniforms:{clock:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+ vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec2 v;uniform float clock;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.54);}
+ float noise(vec2 p){vec2 f=fract(p);vec2 i=floor(p);p=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),p.x),mix(hash(i+vec2(0,1)),hash(i+1.),p.x),p.y);}
+ void main(){vec2 p=v*vec2(12.,4.)-vec2(0.,clock*2.6);
+ float n=noise(p)*.6+noise(p*2.2)*.3+noise(p*5.)*.1;
+ float f=1.65*n-v.y*1.28-.9*pow(abs(v.x*2.-1.),3.)-.14;
+ gl_FragColor=vec4(1.,.14+f*.82,.025+f*f*.53,smoothstep(.0,.31,f)*smoothstep(0.,.15,v.y));}`
+})
+for(let x of [4.86,5.17])mesh(new T.PlaneGeometry(2.2,1.64),flames,x,1.09,2,scene).rotation.y=-pi/2
+
+
+
+
+function cushion(x,y,z,w,h,d){
+ const geo=new RoundedBoxGeometry(w,h,d,3,.09)
+ mesh(mergeVertices(geo),leather,x,y,z)
 }
-for(let z of [.65,3.35]){
- box(3,.42,z,1,.45,.92,0x812234);box(3,.84,z+Math.sign(z-2)*.4,1,1,.22,0x812234)
- for(let x of [2.56,3.44])box(x,.65,z,.15,.47,.91,oak)
+for(let s of [-1,1]){
+ const z=2+s*1.35
+ cushion(3,.32,z,1.04,.24,.94)
+ cushion(3,.51,z,.85,.19,.84)
+ cushion(3,.82,z+s*.39,1.02,1.05,.21)
+ for(let j=0;j<4;j++)for(let k=-2;k<=2;k++){
+ const x=3+k*.18+(j%2)*.05
+ mesh(new T.SphereGeometry(.119,10,8),leather,x,.707+j*.174,z+s*.31).scale.z=.64
+ mesh(new T.SphereGeometry(.016,6,4),gold,x-.085,.79+j*.174,z+s*.235)
+ }
+ for(let x of [2.53,3.47]){
+ cushion(x,.59,z,.2,.52,.94)
+ rod([x,.817,z-.47],[x,.817,z+.47],.118,leather)
+ for(let t of [-1,1])rod([x,0,z+t*.35],[x,.28,z+t*.35],.057,oak)
+ for(let j=0;j<7;j++)mesh(new T.SphereGeometry(.013,6,4),gold,x,.35+j*.061,z-s*.475)
+ }
 }
+
+
+
+
 rod([3,0,2],[3,.78,2],.14,gold);rod([3,.74,2],[3,.82,2],.64,oak)
 rod([3,.82,2],[3,1.3,2],.07,gold)
 const orb=new T.Group();scene.add(orb);orb.position.set(3,1.33,2)
@@ -133,13 +196,50 @@ const glow=paint(a=>{
 const halo=new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
 candles.forEach(c=>{const s=new T.Sprite(halo);s.position.y=.4;c.add(s)})
 const blaze=new T.Sprite(halo);blaze.position.set(4.6,.84,2);blaze.scale.set(4,3,1);scene.add(blaze)
+// Gallery mouldings, recessed panels and clustered stone shafts
+for(let s of [-1,1]){
+ for(let z=-8;z<=8;z+=4){
+  for(let dz of [-.26,0,.26]){
+   const x=s*(dz?5.05:4.96)
+   rod([x,0,z+dz],[x,7,z+dz],.135,stone)
+   for(let h of [.14,.32,3.55,6.85,7.04])rod([x,h,z+dz],[x,h+.085,z+dz],.19,gold)
+  }
+  for(let k=0;k<2;k++)for(let i=0;i<16;i++){
+   const p=j=>[s*5.36*Math.cos(j*pi/32),7+2.85*Math.sin(j*pi/32),z+(k?1:-1)*.19]
+   rod(p(i),p(i+1),.038,gold)
+  }
+ }
+ for(let y of [3.63,3.74,4.07,4.15,5.14])box(3.96*s,y,0,.18,.055,16,oak)
+ for(let z=-7.68;z<8;z+=.64){
+  ring(s*4,4.65,z,.273,.018,gold).rotation.y=pi/2
+  box(s*4,4.62,z,.079,.95,.078,oak)
+ }
+ for(let z=-6;z<=6;z+=4){
+  if(s===1&&z===2)continue
+  const l=new T.PointLight(0xffae60,3.7,4)
+  l.position.set(s*4.25,2.9,z);scene.add(l)
+  rod([s*4.39,2.55,z],[s*4.39,2.96,z],.086,new T.MeshBasicMaterial({color:0xffdf9a}))
+  for(let y of [2.5,2.96])rod([s*4.39,y,z],[s*4.39,y+.06,z],.139,gold)
+  rod([s*5.32,2.48,z],[s*4.39,2.48,z],.042,gold)
+ }
+}
+for(let z of [.52,3.48])for(let dz of [-.15,.15]){
+ rod([4.46,.25,z+dz],[4.46,2.47,z+dz],.13,stone)
+ for(let h of [.31,.45,2.16,2.34])rod([4.46,h,z+dz],[4.46,h+.09,z+dz],.175,gold)
+}
+for(let i=0;i<9;i++)rod([4.75,.29,1.1+i*.18],[5.22,.56,1.43+i*.18],.095,oak)
+for(let h of [.35,.43,.76,.83])rod([3,h,2],[3,h+.028,2],h>.7?.645:.2,gold)
+for(let i=0;i<48;i++){
+ const a=i*tau/48
+ rod([.42*Math.sin(a),.42*Math.cos(a),0],[.456*Math.sin(a),.456*Math.cos(a),0],.004,gold,orb)
+}
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
  scene.add(new T.Mesh(mergeGeometries(gs),m))
 }
 batches.clear()
-scene.add(new T.HemisphereLight(0xffe3cf,0x907a93,.73))
-const moon=new T.PointLight(0x79afff,112,18);moon.position.set(0,5,-6);scene.add(moon)
+scene.add(new T.HemisphereLight(0xffe3cf,0x907a93,.54))
+const moon=new T.PointLight(0x79afff,130,18);moon.position.set(0,5,-6);scene.add(moon)
 const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0)
 let spinning=false
 function target(){
@@ -180,8 +280,8 @@ renderer.setAnimationLoop(ms=>{
  const t=ms*.001
  if(spinning)orb.rotation.y+=Math.min(.05,t-last)
  last=t
- flames.forEach((o,i)=>{o.scale.y=.8+.35*Math.sin(i*17+t*9)+.25*Math.cos(t*14+i);o.position.y=.26+.45*o.scale.y})
- fire.intensity=21+2*Math.sin(t*12)+Math.sin(t*21)
+ flames.uniforms.clock.value=t
+ fire.intensity=8+1.2*Math.sin(t*12)+Math.sin(t*21)
  candles.forEach((o,i)=>o.position.y=4+.7*Math.sin(i)+.13*Math.sin(t+i))
  hands.forEach(f=>f());renderer.render(scene,camera)
 })

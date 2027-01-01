@@ -1,5 +1,5 @@
 # The Astronomer’s Library
-Open index.html locally for desktop preview. Drag to look and click the floor to move. Select the sphere near the fire to toggle rotation within five metres.
+Serve the directory over HTTP on localhost for desktop preview. Keep the five JPEG textures alongside index.html. Drag to look and click the floor to move. Select the sphere near the fire to toggle rotation within five metres.
 
 For GitHub Pages upload these extracted files to the repository root. Under Settings → Pages select Deploy from a branch, main, / (root), Save. Open the published HTTPS URL in Quest Browser, choose Enter VR and allow immersive access. Point either controller at a clear patch of floor and press the trigger when the gold circle appears. Aim directly at the sphere and press the trigger to start or stop it.
 
