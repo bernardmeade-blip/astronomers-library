@@ -216,8 +216,48 @@ for(let s of [-1,1]){
 // Hearth and reading table
 box(5.65,1.6,2,.4,3.2,3.6,ink)
 for(let z of [.55,3.45])box(5,1.3,z,1,2.6,.58,stone)
-for(let y of [.13,2.55,2.87])box(5,y,2,1.45,.26,3.7,y===2.55?gold:stone)
-ring(5.4,1.18,2,1.13,.09,gold).rotation.y=pi/2
+for(let y of [.13,2.55,2.87])box(5,y,2,1.45,.26,3.7,stone)
+// Moulded stone opening, firebrick lining, iron basket and glowing coal bed.
+const iron=0x211d1e
+for(let j=0;j<10;j++)for(let i=0;i<7;i++){
+ const z=.82+.37*i+(j%2)*.185
+ box(5.386,.374+j*.205,z,.1,.197,.36,[0x2c1d19,0x36231e,0x251e1b][(i+j*j)%3])
+}
+for(let i=0;i<17;i++){
+ const angle=(i+.5)*pi/17
+ const key=i===8
+ box(4.69,1.22+1.134*Math.sin(angle),2+1.134*Math.cos(angle),key?.71:.6,key?.245:.194,key?.36:.225,stone).rotation.x=-angle
+}
+for(const r of [1.025,1.245]){
+ mesh(new T.TorusGeometry(r,.032,8,48,pi),gold,4.365,1.22,2).rotation.y=-pi/2
+ for(const s of [-1,1])rod([4.365,.28,2+s*r],[4.365,1.24,2+s*r],.032,gold)
+}
+for(const [y,w,d,m] of [[.275,3.84,1.64,iron],[2.47,3.84,1.54,stone],[2.685,3.88,1.62,stone],[3.015,3.94,1.68,oak],[3.08,4,1.72,oak]]){
+ box(5,y,2,d,.06,w,m)
+}
+for(let j=-5;j<=5;j++){
+ const z=2+j*.306
+ ring(4.26,2.866,z,.108,.013,gold).rotation.y=-pi/2
+ bead(4.244,2.866,z,.032)
+ for(let k=0;k<4;k++){
+  const a=k*pi/4
+  rod([4.25,2.866-.096*Math.cos(a),z-.096*Math.sin(a)],[4.25,2.866+.096*Math.cos(a),z+.096*Math.sin(a)],.009,gold)
+ }
+}
+for(let i=0;i<16;i++){
+ const z=1.1+i*.12
+ rod([5.32,.43,z],[4.67,.43,z],.026,iron)
+ rod([4.67,.43,z],[4.57,.63,z],.018,iron)
+}
+for(const z of [1.1,2.9]){
+ rod([4.57,.29,z],[4.57,.84,z],.037,iron)
+ bead(4.57,.845,z,.069,gold)
+}
+for(const y of [.43,.585])rod([4.61,y,1.065],[4.61,y,2.935],.03,iron)
+const coal=[0xb42b0c,0xff720d,0x571408].map(color=>new T.MeshBasicMaterial({color}))
+for(let i=0;i<70;i++){
+ mesh(new T.SphereGeometry(.052+rnd()*.042,6,4),coal[i%3],4.69+rnd()*.53,.349,1.15+rnd()*1.7).scale.y=.52
+}
 const fire=new T.PointLight(0xff7b27,18,8);fire.position.set(4,1.1,2);scene.add(fire)
 const flames=new T.ShaderMaterial({
  uniforms:{clock:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
@@ -244,22 +284,43 @@ for(let s of [-1,1]){
  cushion(3,.32,z,1.04,.24,.94)
  cushion(3,.51,z,.85,.19,.84)
  cushion(3,.82,z+s*.39,1.02,1.05,.21)
- for(let j=0;j<4;j++)for(let k=-2;k<=2;k++){
- const x=3+k*.18+(j%2)*.05
- mesh(new T.SphereGeometry(.119,10,8),leather,x,.707+j*.174,z+s*.31).scale.z=.64
- mesh(new T.SphereGeometry(.016,6,4),gold,x-.085,.79+j*.174,z+s*.235)
+ // Continuous leather with recessed diamond seams. The button centres use
+ // the same depth function as the surface so they intersect the leather.
+ const skin=new T.PlaneGeometry(.9,.72,90,72)
+ const pos=skin.attributes.position
+ function loft(x,y){
+  const u=pi*x/.18,v=pi*y/.18
+  const puff=Math.abs(Math.sin(u+v)*Math.sin(u-v))
+  const rim=Math.min(1,(.45-Math.abs(x))/.062,(.36-Math.abs(y))/.062)
+  return -.018+Math.max(0,rim)*(.034+.066*Math.pow(puff,.56))
+ }
+ for(let i=0;i<pos.count;i++)pos.setZ(i,loft(pos.getX(i),pos.getY(i)))
+ skin.computeVertexNormals()
+ mesh(skin,leather,3,.94,z+s*.285).rotation.y=s>0?pi:0
+ for(let j=-3;j<=3;j++)for(let k=-4;k<=4;k++){
+  if((j+k)%2)continue
+  const x=k*.09,y=j*.09
+  mesh(new T.SphereGeometry(.016,10,8),gold,3+x,.94+y,z+s*(.285-loft(x,y)-.004)).scale.z=.8
+ }
+ const welt=0x692f21
+ for(const sign of [-1,1]){
+  rod([2.67,.535,z+sign*.413],[3.33,.535,z+sign*.413],.007,welt)
+  rod([3+sign*.411,.535,z-.33],[3+sign*.411,.535,z+.33],.007,welt)
  }
  for(let x of [2.53,3.47]){
- cushion(x,.59,z,.2,.52,.94)
- rod([x,.817,z-.47],[x,.817,z+.47],.118,leather)
- for(let t of [-1,1])rod([x,0,z+t*.35],[x,.28,z+t*.35],.057,oak)
- for(let j=0;j<7;j++)mesh(new T.SphereGeometry(.013,6,4),gold,x,.35+j*.061,z-s*.475)
+  cushion(x,.59,z,.2,.52,.94)
+  rod([x,.817,z-.47],[x,.817,z+.47],.118,leather)
+  ring(x,.817,z-s*.47,.105,.009,welt)
+  for(let t of [-1,1]){
+   const foot=z+t*.35
+   rod([x,0,foot],[x,.28,foot],.057,oak)
+   rod([x,.01,foot],[x,.05,foot],.061,gold)
+   bead(x,.15,foot,.075,oak)
+  }
+  for(let j=0;j<6;j++)bead(x,.455+j*.044,z-s*.47,.011)
+  for(let j=0;j<12;j++)bead(x+.081*Math.cos(j*tau/12),.817+.081*Math.sin(j*tau/12),z-s*.47,.009)
  }
 }
-
-
-
-
 // Turned walnut pedestal and an engraved compass rose.
 function turn(y,h,r1,r2,m){
  mesh(new T.CylinderGeometry(r2,r1,h,48),m,3,y+h/2,2)
@@ -287,10 +348,33 @@ const orb=new T.Group();scene.add(orb);orb.position.set(3,1.33,2)
 for(let i=0;i<5;i++){const r=ring(0,0,0,.45-i*.035,.015,gold,orb);r.rotation.set(i*.63,i*.42,0)}
 mesh(new T.SphereGeometry(.12),new T.MeshBasicMaterial({color:0xffcf76}),0,0,0,orb)
 const candles=[]
+const wax=new T.MeshBasicMaterial({vertexColors:true})
+const wick=new T.MeshBasicMaterial({color:0x352016})
+const fireTip=new T.ShaderMaterial({
+ vertexShader:`varying float h;void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying float h;void main(){
+ vec3 c=mix(vec3(.35,.42,1.),vec3(1.,.98,.72),smoothstep(0.,.29,h));
+ gl_FragColor=vec4(mix(c,vec3(1.,.41,.04),smoothstep(.32,1.,h)),1.);
+ }`
+})
+const teardrop=new T.LatheGeometry([[0,0],[.014,.008],[.023,.021],[.024,.041],[.02,.064],[.012,.09],[.007,.111],[.003,.127],[0,.15]].map(v=>new T.Vector2(...v)),12)
+const waxBody=new T.LatheGeometry([[0,0],[.042,0],[.046,.008],[.046,.311],[.043,.323],[.038,.325],[.029,.314],[0,.311]].map(v=>new T.Vector2(...v)),16)
+// Baked wax shading keeps the nearby moonlight from clipping the surface.
+const waxTint=[]
+for(let i=0;i<waxBody.attributes.position.count;i++){
+ const y=waxBody.attributes.position.getY(i)/.325
+ const n=waxBody.attributes.normal
+ const c=new T.Color(0xc59863).lerp(new T.Color(0xffe6ab),y**4)
+ c.multiplyScalar(.66+.21*n.getX(i)+.10*n.getZ(i)+.22*y)
+ waxTint.push(c.r,c.g,c.b)
+}
+waxBody.setAttribute('color',new T.Float32BufferAttribute(waxTint,3))
+const thread=new T.CylinderGeometry(.003,.004,.038,6)
 for(let i=0;i<22;i++){
  const c=new T.Group();scene.add(c);c.position.set(3*Math.sin(i*2.4),4,-7+i*.63)
- rod([0,0,0],[0,.32,0],.045,0xffdfa3,c)
- mesh(new T.SphereGeometry(.05,8,6),new T.MeshBasicMaterial({color:0xffc357}),0,.4,0,c).scale.y=1.8
+ mesh(waxBody,wax,0,0,0,c)
+ mesh(thread,wick,0,.33,0,c)
+ c.userData.tip=mesh(teardrop,fireTip,0,.34,0,c)
  candles.push(c)
 }
 box(0,.92,-6,4.6,.14,1.1,oak)
@@ -390,8 +474,19 @@ rod([cx,0,1],[cx,5.14,1],.105,gold)
 for(let i=0;i<count;i++){
  const a=i*sweep/count,b=(i+1)*sweep/count,y=deck*(i+1)/count
  box(...point((a+b)/2,.68,y-.065),1.2,.13,.32,oak).rotation.y=(a+b)/2
- rod(point(a,1.245,y),point(a,1.245,y+1),.024,gold)
- rod(point(a,1.245,y+1),point(b,1.245,y+1+deck/count),.044,gold)
+ // Rounded nosing, brass wear strip and turned iron balusters.
+ rod(point(a,.16,y-.014),point(a,1.26,y-.014),.019,gold)
+ rod(point(a,1.245,y),point(a,1.245,y+1),.021,iron)
+ for(const h of [.105,.75,.89])rod(point(a,1.245,y+h),point(a,1.245,y+h+.046),.039,gold)
+ bead(...point(a,1.245,y+.82),.055,oak)
+ rod(point(a,1.245,y+.18),point(b,1.245,y+.31),.018,gold)
+ rod(point(a,1.245,y+1),point(b,1.245,y+1.13),.052,oak)
+ rod(point(a,1.245,y+.944),point(b,1.245,y+1.074),.012,gold)
+ if(i===0){
+  rod(point(a,1.245,0),point(a,1.245,1.19),.071,oak)
+  bead(...point(a,1.245,1.216),.103,gold)
+ }
+ if(i%4===0)rod([cx,y,1],[cx,y+.038,1],.127,gold)
 }
 // Landing and rear crossover
 box(-3.25,4,.12,1.5,.32,1.24,oak)
@@ -419,7 +514,7 @@ const glow=paint(a=>{
  a.fillStyle=grad;a.fillRect(0,0,1024,1024)
 }).map
 const halo=new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
-candles.forEach(c=>{const s=new T.Sprite(halo);s.position.y=.4;c.add(s)})
+candles.forEach(c=>{const s=new T.Sprite(halo);s.position.y=.397;s.scale.setScalar(.72);c.add(s);c.userData.glow=s})
 const blaze=new T.Sprite(halo);blaze.position.set(4.6,.84,2);blaze.scale.set(4,3,1);scene.add(blaze)
 // Gallery mouldings, recessed panels and clustered stone shafts
 for(let s of [-1,1]){
@@ -453,7 +548,7 @@ for(let z of [.52,3.48])for(let dz of [-.15,.15]){
  rod([4.46,.25,z+dz],[4.46,2.47,z+dz],.13,stone)
  for(let h of [.31,.45,2.16,2.34])rod([4.46,h,z+dz],[4.46,h+.09,z+dz],.175,gold)
 }
-for(let i=0;i<9;i++)rod([4.75,.29,1.1+i*.18],[5.22,.56,1.43+i*.18],.095,oak)
+for(let i=0;i<9;i++)rod([4.75,.51,1.1+i*.18],[5.22,.67,1.43+i*.18],.095,oak)
 
 for(let i=0;i<48;i++){
  const a=i*tau/48
@@ -777,6 +872,14 @@ renderer.setAnimationLoop(ms=>{
  last=t
  flames.uniforms.clock.value=t
  fire.intensity=8+1.2*Math.sin(t*12)+Math.sin(t*21)
- candles.forEach((o,i)=>o.position.y=4+.7*Math.sin(i)+.13*Math.sin(t+i))
+ candles.forEach((o,i)=>{
+  o.position.y=4+.7*Math.sin(i)+.13*Math.sin(t+i)
+  const {tip,glow}=o.userData
+  const flicker=.12*Math.sin(t*11+i*3)+.067*Math.sin(t*23+i)
+  tip.scale.y=1+flicker
+  tip.rotation.z=.11*Math.sin(t*5+i)+.05*Math.sin(t*17+i)
+  tip.rotation.x=.073*Math.sin(t*7+i)
+  glow.scale.setScalar(.72+flicker*.55)
+ })
  hands.forEach(f=>f());renderer.render(scene,camera)
 })
