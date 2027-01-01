@@ -30,7 +30,7 @@ Click the left stick while moving to run at 3.15 m/s. Centre the stick to stop r
 Bolts travel at 21 m/s and stop at the glass. A candle hit scatters wax and embers. The candle reforms after 20 seconds. Open Library settings with Y or M to mute spell sounds. Recoil feedback depends on controller support.
 
 ## Things to try
-Reach out with an empty hand and touch the armillary sphere to start or stop its rotation. Touch one of the 30 brass catalogue pulls beside the doors, withdraw your hand and touch it again to close. Strike the fireplace to change the flame colour. Strike the circular dial on the doors to light up its rotating stars and restore the floating candles. A second strike turns off the stars.
+Reach out with an empty hand and touch the armillary sphere to start or stop its rotation. Touch one of the 30 brass catalogue pulls beside the doors, withdraw your hand and touch it again to close. Strike the fireplace to change the flame colour. Strike the circular dial on the doors to light up its stars, turn the ring through 360° and restore the floating candles. After three seconds the doors swing open over two seconds. Walk through the passage into the circular observatory and return the same way. The doors stay open for the session. Reload to reset the puzzle. The local room ID changes at the passage midpoint (library / observatory); multiplayer and voice chat are not yet connected.
 
 ## Lamps, globes and cabinets
 Touch the brass pull beneath a high lantern, touch the glass of a reachable lamp or cast at the lantern to toggle it. The two stair lanterns keep their trigger shortcuts even when dark.
