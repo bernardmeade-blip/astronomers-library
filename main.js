@@ -25,7 +25,7 @@ bookCanvas.width=bookCanvas.height=2048
 const bindingMap=new T.CanvasTexture(bookCanvas)
 bindingMap.colorSpace=T.SRGBColorSpace;bindingMap.anisotropy=4
 const spines=new T.MeshPhongMaterial({map:bindingMap,bumpMap:bindingMap,bumpScale:.004,shininess:12})
-const titles=['LUNAR ATLAS','STAR LORE','ORBITAL TABLES','THE MERIDIAN','ECLIPSES','NIGHT SKIES','THE AETHER','ASTROLABES','SOLAR WINDS','THE ZODIAC','OPTICS','MAGNETISM','THE TIDES','COMETS','THE CELESTIAL SEA','ALCHEMY']
+const titles=['LUNAR ATLAS','STAR LORE','ORBITAL TABLES','THE MERIDIAN','ECLIPSES','NIGHT SKIES','THE AETHER','ASTROLABES','SOLAR WINDS','THE ZODIAC','OPTICS','MAGNETISM','THE TIDES','COMETS','THE CELESTIAL SEA','ALCHEMY','NOVA','ASTROMETRY','THE EQUINOX','VESPERS','SPECTRA','NEBULAE','ASTRONOMIA','THE EPHEMERIS','PHASES','THE ORRERY','SIDEREAL TIME','COSMOGRAPHY','TRANSITS','THE SOUTHERN SKY','AURORAE','OBSERVATIONS']
 loader.load('m3.jpg',tex=>{
  const a=bookCanvas.getContext('2d'),im=tex.image
  for(let n=0;n<64;n++){
@@ -37,23 +37,62 @@ loader.load('m3.jpg',tex=>{
   a.fillStyle=shade;a.fillRect(0,0,128,512)
   a.strokeStyle='#d5ae67';a.fillStyle='#fce39f';a.lineWidth=2
   a.strokeRect(13,13,102,486)
-  for(const y of [32,75,360,451,478]){
-   a.fillStyle='#1d0d09';a.fillRect(0,y,128,10);a.fillStyle='#c19758';a.fillRect(0,y,128,3)
+  // Gilding, raised cords, different label layouts, and a separate page-edge strip.
+  const cord=a.createLinearGradient(0,0,0,12)
+  cord.addColorStop(0,'#140700');cord.addColorStop(.3,'#dcb372');cord.addColorStop(.6,'#855125');cord.addColorStop(1,'#140902')
+  const variant=n%5
+  for(const h of [36,77,361,448]){
+   a.save();a.translate(0,h);a.fillStyle=cord;a.fillRect(0,0,128,12);a.restore()
   }
-  a.fillStyle='#140e0ecc';a.fillRect(24,97,80,246);a.strokeRect(24,97,80,246)
-  a.fillStyle='#ffe1a0';a.textAlign='center';a.font='bold 26px Georgia'
-  a.fillText(['I','II','III','IV'][n%4],64,432)
-  a.translate(64,220);a.rotate(-pi/2);a.fillText(titles[(n*7+Math.floor(n/16))%16],0,9,220)
+  a.fillStyle=['#170f0ce0','#3a1116e6','#0b2929dc','#0b1527df','#341c10cc'][variant]
+  a.fillRect(22,100,84,243)
+  a.strokeStyle='#ceaa69';a.strokeRect(22,100,84,243)
+  if(variant%2===0)a.strokeRect(28,106,72,231)
+  a.fillStyle='#f7d890';a.textAlign='center';a.font='bold 24px Georgia'
+  a.fillText(['I','II','III','IV','V','VI','VII','VIII'][n%8],64,430)
+  a.save();a.translate(64,219);a.rotate(-pi/2)
+  const title=titles[(n*7+Math.floor(n/16))%titles.length]
+  a.font=(variant===1?'italic ':'bold ')+(variant===3?21:25)+'px Georgia'
+  a.fillText(title,0,7,209)
+  a.restore()
+  a.font='30px Georgia';a.fillText(['✦','☾','☼','✧','✶'][variant],64,401)
+  for(const y of [62,476]){
+   a.save();a.translate(64,y);a.beginPath()
+   for(let i=0;i<=16;i++){const r=i%2?5:11;a.lineTo(Math.cos(i*pi/8)*r*2,Math.sin(i*pi/8)*r)}
+   a.stroke();a.restore()
+  }
+  for(let j=0;j<440;j++){
+   a.fillStyle=j%2?'#fbe3aa27':'#13080155';a.fillRect(128*rnd(),485*rnd(),rnd()*3+1,1)
+  }
+  for(let y=487;y<512;y++){
+   a.fillStyle='hsl(38,39%,'+(52+23*rnd())+'%)';a.fillRect(0,y,128,1)
+  }
   a.restore()
  }
  bindingMap.needsUpdate=true;tex.dispose()
 })
-function bind(book){
+// A bowed spine with a hinge on each side. Only the outward face carries type.
+function shelfBook(x,y,z,w,h,d){
+ const lateral=d<w
+ const geom=new T.BoxGeometry(w,h,d,lateral?1:4,1,lateral?4:1)
+ const pos=geom.attributes.position,normal=geom.attributes.normal
+ const outward=lateral?-Math.sign(x):-1
+ const book=mesh(geom,spines,x,y,z)
+
  const uv=book.geometry.attributes.uv,n=Math.floor(rnd()*64)
  for(let i=0;i<uv.count;i++){
-  const horizontal=Math.abs(book.geometry.attributes.normal.getY(i))>.9
-  const v=horizontal?.031+.018*uv.getY(i):.008+.984*uv.getY(i)
-  uv.setXY(i,((n%16)+.012+.976*uv.getX(i))/16,(3-Math.floor(n/16)+v)/4)
+  const horizontal=Math.abs(normal.getY(i))>.9
+  const front=(lateral?normal.getX(i):normal.getZ(i))*outward>.9
+  const u=uv.getX(i)
+  const onSpine=outward*(lateral?pos.getX(i):pos.getZ(i))>0
+  if(front||(horizontal&&onSpine)){
+   const across=.5+(lateral?pos.getZ(i)/d:pos.getX(i)/w)
+   const bow=outward*.009*Math.sin(pi*across)
+   if(lateral)pos.setX(i,pos.getX(i)+bow)
+   else pos.setZ(i,pos.getZ(i)+bow)
+  }
+  const v=horizontal ? .005+.038*uv.getY(i) : .057+.935*uv.getY(i)
+  uv.setXY(i,((n%16)+(front||horizontal ? .012+.976*u : .025+.05*u))/16,(3-Math.floor(n/16)+v)/4)
  }
 }
 const rug=surface('m2',[1,1],0xcda889,.009)
@@ -167,6 +206,38 @@ const tiles=paint(a=>{
  for(let i=0;i<8;i++)for(let j=0;j<8;j++){a.fillStyle='hsl(242,9%,'+(32+rnd()*12)+'%)';a.fillRect(i*128,j*128,126,126)}
  for(let i=0;i<90000;i++){a.fillStyle='#ffffff0b';a.fillRect(rnd()*1024,rnd()*1024,3,2)}
 })
+// Shared tileable grain maps for polished metal, hide, blackened iron and paper.
+function grain(kind){
+ const size=256,c=document.createElement('canvas');c.width=c.height=size
+ const a=c.getContext('2d'),pixels=a.createImageData(size,size)
+ for(let y=0;y<size;y++){
+  const stripe=rnd()*16
+  for(let x=0;x<size;x++){
+   const i=4*(y*size+x),n=rnd()
+   const value=kind==='paper'?194+stripe*2+18*Math.sin(y*2.7)+10*n:
+    kind==='metal'?212+stripe+21*n+6*Math.sin(x*.15+y*.06):
+    158+69*n+12*Math.sin(x*.29)*Math.cos(y*.43)
+   pixels.data.set([value,value,value,255],i)
+  }
+ }
+ a.putImageData(pixels,0,0)
+ const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping
+ map.colorSpace=T.SRGBColorSpace;map.repeat.set(2,2)
+ return map
+}
+const patina=grain('metal'),hide=grain('hide'),paper=grain('paper')
+function textured(material,map,relief){
+ material.map=map;material.bumpMap=map;material.bumpScale=relief
+ return material
+}
+textured(brass,patina,.0015);brass.color.setHex(0xd59b58)
+textured(leather,hide,.0025);leather.color.setHex(0x672b23)
+textured(tiles,tiles.map,.016)
+const parchment=textured(new T.MeshPhongMaterial({color:0xf1d7a1,shininess:3}),paper,.001)
+for(const id of [0xb3996a,0xbfa277,0xc29a62,0xb99863,0xe6cd98])swatches.set(id,parchment)
+for(const id of [ink,0x211d1e,0x2c1d19,0x36231e,0x251e1b,0x4d1d17,0x132c30,0x33223d,0x631f14,0x243537,0x422518]){
+ swatches.set(id,textured(new T.MeshPhongMaterial({color:new T.Color(id).multiplyScalar(1.55),shininess:14}),hide,.003))
+}
 const shade=paint(a=>{
  const g=a.createRadialGradient(512,512,0,512,512,512)
  g.addColorStop(0,'#000000ef');g.addColorStop(.48,'#0000009c');g.addColorStop(1,'#00000000')
@@ -242,9 +313,9 @@ for(let s of [-1,1]){
  for(let b=-1.71;b<1.69;){
  const w=.072+rnd()*.065
  const h=.3+rnd()*.105
- const book=box(s*(5.54+rnd()*.05),y+h/2+.03,z+b+w/2,.48,h,w,spines)
+ shelfBook(s*(5.54+rnd()*.05),y+h/2+.03,z+b+w/2,.48,h,w)
  b+=w+.004
- bind(book)
+ 
 
 
  }
@@ -538,9 +609,101 @@ rail(-4,6.15,4,6.15)
 const ends=[new T.Vector3(-1.62,0,2.55),new T.Vector3(-4.44,deck,.12)]
 // Distinctive newel lanterns at the stair entrances double as travel controls.
 const lamps=[new T.Vector3(-1.255,1.37,1),new T.Vector3(-3.94,deck+1.26,.72)]
-const lanternGlass=new T.MeshBasicMaterial({color:0xffdc86})
+// Each lantern owns its bulb material, switch and (where present) point light.
+const fixtures=[],globes=[]
+function fixture(x,y,z,light,color,cord=0){
+ const bulb=new T.MeshBasicMaterial({color})
+ const centre=new T.Vector3(x,y,z)
+ const pull=centre.clone()
+ if(cord){
+  pull.y=cord
+  rod([x,y-.24,z],[x,cord,z],.006,gold)
+  ring(x,cord,z,.048,.009,gold).rotation.y=Math.abs(x)>4?pi/2:0
+  bead(x,cord-.061,z,.024,gold)
+ }
+ const lampState={centre,pull,bulb,light,color,power:light?.intensity,on:true}
+ fixtures.push(lampState)
+ if(light){
+  const aura=new T.Sprite(halo.clone());aura.position.copy(centre);aura.scale.setScalar(1.1)
+  aura.material.opacity=.55;scene.add(aura);lampState.aura=aura
+ }
+ return bulb
+}
+function switchLamp(f){
+ f.on=!f.on
+ if(f.aura)f.aura.visible=f.on
+ f.bulb.color.setHex(f.on?f.color:0x302920)
+ if(f.light)f.light.intensity=f.on?f.power:0
+}
+function makeGlobe(x,sky){
+ const material=paint(a=>{
+  a.fillStyle=sky?'#0c2051':'#124352';a.fillRect(0,0,1024,1024)
+  let seed=112
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  if(sky){
+   for(let i=0;i<1800;i++){
+    a.fillStyle=random()>.5?'#fcdf96':'#bae5ff'
+    a.beginPath();a.arc(random()*1024,random()*1024,.6+random()**6*3,0,tau);a.fill()
+   }
+   for(let j=0;j<12;j++){
+    a.strokeStyle='#ffe69e';a.lineWidth=2;a.beginPath()
+    for(let i=0;i<7;i++){
+     const X=j*85+i*13,Y=500+150*Math.sin(j)+random()*120
+     a.lineTo(X,Y);a.fillStyle='#ffe9ad';a.fillRect(X-4,Y-4,8,8)
+    }
+    a.stroke()
+   }
+  }else{
+   // Fictional archipelago, with contour bands and engraved coastlines.
+   for(let i=0;i<38;i++){
+    const x=random()*1024,y=100+random()*820,r=8+random()*101
+    a.beginPath()
+    for(let k=0;k<96;k++){
+     const t=k*tau/96,q=r*(.8+.17*Math.sin(5*t+i)+.14*Math.sin(9*t)+random()*.14)
+     a.lineTo(x+q*Math.sin(t),y+1.32*q*Math.cos(t))
+    }
+    a.closePath();a.fillStyle=['#8d6c42','#ba9459','#a78b55'][i%3];a.fill()
+    a.strokeStyle='#ecd48b';a.lineWidth=2;a.stroke()
+   }
+  }
+  a.strokeStyle='#eac68199';a.lineWidth=1.6
+  for(let k=0;k<24;k++){a.beginPath();a.moveTo(k*1024/24,0);a.lineTo(k*1024/24,1024);a.stroke()}
+  for(let k=0;k<12;k++){a.beginPath();a.moveTo(0,k*1024/12);a.lineTo(1024,k*1024/12);a.stroke()}
+ })
+ material.emissiveMap=material.map;material.emissive.setHex(0xffffff);material.emissiveIntensity=.29
+ material.bumpMap=material.map;material.bumpScale=.004
+ const ball=mesh(new T.SphereGeometry(.203,40,24),material,x,1.16,7.28,scene)
+ ball.rotation.order='ZXY';ball.rotation.z=sky?.32:-.32
+ const globe={ball,centre:ball.position,rate:sky?.65:-.65,active:false,lit:false}
+ ball.userData.globe=globe;globes.push(globe)
+ for(let k=0;k<36;k++){
+  const t=k*tau/36,r=k%3?.245:.231
+  rod([x+r*Math.cos(t),1.16+r*Math.sin(t),7.28],[x+.255*Math.cos(t),1.16+.255*Math.sin(t),7.28],.003,gold)
+ }
+}
+function toggleObject(obj,spell=false){
+ if(obj===orb){spinning=!spinning;return}
+ if(obj.bulb){switchLamp(obj);return}
+ if(obj.ball){
+  if(spell){
+   obj.lit=!obj.lit;obj.ball.material.emissiveIntensity=obj.lit?1.65:.29
+   obj.rate*=-1;obj.active=true
+  }else obj.active=!obj.active
+  return
+ }
+ obj.open=!obj.open
+}
+function nearby(p,spell){
+ for(const f of fixtures){
+  if(p.distanceTo(f.centre)<(spell?.365:.32)||p.distanceTo(f.pull)<.145)return f
+ }
+ for(const g of globes)if(p.distanceTo(g.centre)<.289)return g
+ return null
+}
+
 for(const v of lamps){
  const {x,y,z}=v
+ const lanternGlass=fixture(x,y,z,null,0xffdc86)
  rod([x,y-.34,z],[x,y-.12,z],.038,gold)
  rod([x,y-.12,z],[x,y+.12,z],.078,lanternGlass)
  for(const h of [-.14,.12])rod([x,y+h,z],[x,y+h+.025,z],.104,gold)
@@ -557,6 +720,11 @@ const glow=paint(a=>{
  a.fillStyle=grad;a.fillRect(0,0,1024,1024)
 }).map
 const halo=new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+for(const f of fixtures){
+ const aura=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xffc474,transparent:true,opacity:.55,depthWrite:false,blending:T.AdditiveBlending}))
+ aura.position.copy(f.centre);aura.scale.setScalar(f.light?1.1:.93);scene.add(aura);f.aura=aura
+}
+
 candles.forEach(c=>{const s=new T.Sprite(halo);s.position.y=.397;s.scale.setScalar(.72);c.add(s);c.userData.glow=s})
 const blaze=new T.Sprite(halo.clone());blaze.position.set(4.6,.84,2);blaze.scale.set(4,3,1);scene.add(blaze)
 // Gallery mouldings, recessed panels and clustered stone shafts
@@ -582,7 +750,7 @@ for(let s of [-1,1]){
   if(s===1&&z===2)continue
   const l=new T.PointLight(0xffae60,3.7,4)
   l.position.set(s*4.25,2.9,z);scene.add(l)
-  rod([s*4.39,2.55,z],[s*4.39,2.96,z],.086,new T.MeshBasicMaterial({color:0xffdf9a}))
+  rod([s*4.39,2.55,z],[s*4.39,2.96,z],.086,fixture(s*4.39,2.75,z,l,0xffdf9a,1.55))
   for(let y of [2.5,2.96])rod([s*4.39,y,z],[s*4.39,y+.06,z],.139,gold)
   for(let i=0;i<6;i++){
    const dx=.105*Math.cos(tau*i/6),dz=.105*Math.sin(tau*i/6)
@@ -628,7 +796,7 @@ function drawer(x,y){
  drawers.push({g,open:false})
 }
 const aged=surface('m0',[1,2],0x996e56,.009)
-const glowGlass=new T.MeshBasicMaterial({color:0xffe1a2})
+
 box(0,1.86,7.74,3.65,3.72,.18,ink)
 for(const side of [-1,1]){
  const x=side*.782
@@ -664,8 +832,8 @@ for(const side of [-1,1]){
    let u=.075
    while(u<1.4){
     const w=.055+rnd()*.072,h=.26+rnd()*.126
-    const book=box(centre+bay*(u+w/2),y+.034+h/2,7.477+rnd()*.06,w,h,.415,spines)
-    bind(book)
+    shelfBook(centre+bay*(u+w/2),y+.034+h/2,7.477+rnd()*.06,w,h,.415)
+    
     u+=w+.005
    }
   }
@@ -679,9 +847,9 @@ for(const side of [-1,1]){
  const gx=side*2.83
  rod([gx,.84,7.28],[gx,1.07,7.28],.041,gold)
  rod([gx,.84,7.28],[gx,.88,7.28],.16,oak)
- bead(gx,1.16,7.28,.203,side<0?0x264348:0x58342b)
+ makeGlobe(gx,side<0)
  ring(gx,1.16,7.28,.255,.015,gold)
- for(let j=-2;j<=2;j++)ring(gx,1.16,7.28,.209,.005,gold).rotation.y=j*.6
+
  ring(gx,1.16,7.28,.211,.009,gold).rotation.x=1.25
  for(let j=0;j<5;j++){
   const bx=side*4.22,y=.879+j*.083
@@ -694,13 +862,14 @@ for(const side of [-1,1]){
  // Bracket lanterns flank the doorway.
  const lx=side*1.76
  rod([lx,2.58,7.41],[lx,2.58,7.01],.026,gold)
+ const lamp=new T.PointLight(0xffb56c,4,4.6)
+ const glowGlass=fixture(lx,2.29,7.01,lamp,0xffe1a2,1.48)
  rod([lx,2.08,7.01],[lx,2.5,7.01],.109,glowGlass)
  for(const y of [2.04,2.5])rod([lx,y,7.01],[lx,y+.049,7.01],.15,gold)
  for(let j=0;j<6;j++){
   const dx=.12*Math.sin(j*pi/3),dz=.12*Math.cos(j*pi/3)
   rod([lx+dx,2.07,7.01+dz],[lx+dx,2.52,7.01+dz],.013,ink)
  }
- const lamp=new T.PointLight(0xffb56c,4,4.6)
  lamp.position.set(lx,2.29,6.66);scene.add(lamp)
 }
 for(const [y,w] of [[3.44,3.92],[3.61,4.05],[3.73,4.18]])box(0,y,7.52,w,.14,.61,oak)
@@ -755,7 +924,7 @@ function slideCards(dt){
   d.dirty=false;changed=true;d.g.updateMatrixWorld(true)
   drawerParts.forEach((batch,j)=>batch.setMatrixAt(i,d.g.children[j].matrixWorld))
  })
- if(changed)drawerParts.forEach(b=>b.instanceMatrix.needsUpdate=true)
+ if(changed)drawerParts.forEach(b=>{b.instanceMatrix.needsUpdate=true;b.boundingSphere=null})
 }
 slideCards(0)
 const dialStars=new T.Group();dialStars.position.set(0,2.32,7.24);scene.add(dialStars)
@@ -766,7 +935,10 @@ for(let j=0;j<12;j++){
 }
 for(const r of [.395,.67])ring(0,0,0,r,.006,starlight,dialStars)
 dialStars.visible=false
-function enchant(p){
+function enchant(p,drawer){
+ if(drawer){toggleObject(drawer,true);return}
+ const item=nearby(p,true)
+ if(item){toggleObject(item,true);return}
  if(p.z>7.17&&Math.hypot(p.x,p.y-2.32)<.76){
   dialStars.visible=!dialStars.visible
   if(dialStars.visible)for(const c of candles)if(!c.visible)c.userData.cooldown=0
@@ -779,6 +951,7 @@ function enchant(p){
  }
 }
 function touchAt(p){
+ const item=nearby(p,false);if(item)return item
  if(p.distanceTo(orb.position)<.505)return orb
  if(p.z>6.66)for(const d of drawers){
   const v=d.g.position
@@ -1165,7 +1338,7 @@ function scatter(p,n,speed,normal=null,waxChip=false){
 }
 function explode(b,candle){
  const p=b.ball.position,normal=candle?b.dir.clone().negate():b.normal
- if(!candle)enchant(p)
+ if(!candle)enchant(p,b.drawer)
  if(candle){
   candle.visible=false;candle.userData.cooldown=20
   scatter(p,17,2.2,null,true)
@@ -1191,7 +1364,8 @@ function cast(aim){
  const origin=wand.localToWorld(new T.Vector3(0,0,-.544))
  // The tracked arm can reach through the glass. Start on the inside even at full reach.
  if(origin.z<=-7.94&&Math.abs(origin.x)<=3.8&&origin.y>=.85&&origin.y<=8.45)origin.z=-7.93
- const targetPoint=aim?new T.Raycaster(aim.origin,aim.direction,0,23).intersectObjects([...solids,glass,upperGlass],false)[0]?.point:null
+ const colliders=[glass,upperGlass,...drawerParts,...globes.map(g=>g.ball),...solids]
+ const targetPoint=aim?new T.Raycaster(aim.origin,aim.direction,0,23).intersectObjects(colliders,false)[0]?.point:null
  const dir=aim?(targetPoint||aim.at(12,new T.Vector3())).sub(origin).normalize():wand.getWorldDirection(new T.Vector3()).negate()
  if(aim){
   for(const c of candles){
@@ -1202,7 +1376,7 @@ function cast(aim){
  }
  // Static surfaces use the actual room meshes, including both panes.
  const trace=new T.Raycaster(origin,dir,0,23)
- const hit=trace.intersectObjects([glass,upperGlass,...solids],false)[0]
+ const hit=trace.intersectObjects(colliders,false)[0]
  const sphereHit=trace.ray.intersectSphere(new T.Sphere(orb.position,.47),new T.Vector3())
  const dist=hit?.distance??23
  const spin=!!sphereHit&&sphereHit.distanceTo(origin)<dist
@@ -1213,7 +1387,7 @@ function cast(aim){
  const aura=new T.Sprite(burstMat);aura.scale.setScalar(15);ball.add(aura)
  const tail=mesh(tailGeo,trailMat,...origin.toArray(),scene)
  tail.quaternion.setFromUnitVectors(axisZ,dir.clone().negate());tail.scale.z=.01
- shots.push({ball,tail,dir,left:spin?sphereHit.distanceTo(origin):dist,spin,normal,travel:0})
+ shots.push({ball,tail,dir,drawer:!spin&&hit?.instanceId!=null?drawers[hit.instanceId]:null,left:spin?sphereHit.distanceTo(origin):dist,spin,normal,travel:0})
  scatter(origin,10,.95);effect(false)
  const motor=owner.userData.pad?.hapticActuators?.[0]
  if(motor?.pulse)motor.pulse(.62,65)?.catch?.(()=>{})
@@ -1320,12 +1494,11 @@ const hands=[0,1].map(i=>{
    probe.set(side*.018,.022,-.098).applyMatrix4(hand.matrixWorld)
    const touched=touchAt(probe)
    if(!touching&&touched){
-    if(touched===orb)spinning=!spinning
-    else touched.open=!touched.open
+    toggleObject(touched)
     hand.userData.pad?.hapticActuators?.[0]?.pulse?.(.27,42)?.catch?.(()=>{})
    }
    if(touched)touching=touched
-   else if(touching===orb||probe.z<6.63||Math.abs(probe.x-touching?.g.position.x)>.31)touching=null
+   else if(!touching?.g||probe.z<6.63||Math.abs(probe.x-touching.g.position.x)>.31)touching=null
   }
   const v=aim()
   line.material.depthTest=!panel.visible
@@ -1375,6 +1548,7 @@ renderer.setAnimationLoop(ms=>{
  const frameDt=Math.min(.08,Math.max(0,t-previousFrame))
  previousFrame=t
  fly(frameDt);slideCards(frameDt)
+ for(const g of globes)if(g.active)g.ball.rotation.y+=g.rate*frameDt*(g.lit?2.5:1)
  if(dialStars.visible)dialStars.rotation.z+=frameDt*.45
  renderer.render(scene,camera)
 })
