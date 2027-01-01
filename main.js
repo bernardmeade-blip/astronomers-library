@@ -241,11 +241,63 @@ batches.clear()
 scene.add(new T.HemisphereLight(0xffe3cf,0x907a93,.54))
 const moon=new T.PointLight(0x79afff,130,18);moon.position.set(0,5,-6);scene.add(moon)
 const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0)
+// Ground-floor clearance in metres. Negative values allow recovery after leaning into a prop.
+function clearance(x,z){
+ return Math.min(4.72-Math.abs(x),7.37-Math.abs(z),
+  Math.hypot(x+3,z-1)-1.55,
+  Math.max(Math.abs(x)-2.56,Math.abs(z+6)-.83),
+  Math.max(2.05-x,Math.abs(z-2)-2.08))
+}
+const keys=new Set(),eyePos=new T.Vector3(),forward=new T.Vector3()
+let turnReady=true
+window.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey)keys.add(e.code)})
+window.addEventListener('keyup',e=>keys.delete(e.code))
+window.addEventListener('blur',()=>keys.clear())
+function walk(dt,session){
+ let side=0,ahead=0,turn=0
+ if(session){
+  if(session.visibilityState!=='visible')return
+  for(const src of session.inputSources){
+   const axes=src.gamepad?.axes
+   if(!axes||axes.length<2)continue
+   const i=axes.length>=4?2:0
+   if(src.handedness==='left'){side=axes[i];ahead=-axes[i+1]}
+   if(src.handedness==='right')turn=axes[i]
+  }
+ }else{
+  side=keys.has('KeyD')-keys.has('KeyA')
+  ahead=keys.has('KeyW')-keys.has('KeyS')
+ }
+ if(Math.abs(turn)<.35)turnReady=true
+ const snap=turnReady&&Math.abs(turn)>.72
+ const length=Math.hypot(side,ahead)
+ if(!snap&&length<=.16)return
+ // The application camera is parented to the rig and tracks the headset in XR.
+ camera.getWorldPosition(eyePos)
+ if(snap){
+  turnReady=false
+  rig.rotation.y-=Math.sign(turn)*Math.PI/6
+  camera.getWorldPosition(forward)
+  rig.position.x+=eyePos.x-forward.x
+  rig.position.z+=eyePos.z-forward.z
+ }
+ if(length<=.16)return
+ camera.getWorldDirection(forward)
+ forward.y=0
+ if(forward.lengthSq()<.001)return
+ forward.normalize()
+ const step=1.35*dt*(Math.min(length,1)-.16)/(.84*length)
+ const dx=step*(ahead*forward.x-side*forward.z)
+ const dz=step*(ahead*forward.z+side*forward.x)
+ let {x,z}=eyePos
+ if(clearance(x+dx,z)>=Math.min(0,clearance(x,z))){rig.position.x+=dx;x+=dx}
+ if(clearance(x,z+dz)>=Math.min(0,clearance(x,z)))rig.position.z+=dz
+}
 let spinning=false
 function target(){
  if(ray.ray.intersectsSphere(new T.Sphere(orb.position,.48))&&ray.ray.origin.distanceTo(orb.position)<5)return orb
  const v=ray.ray.intersectPlane(floor,new T.Vector3())
- return v&&Math.hypot(v.x+3,v.z-1)>1.55&&Math.abs(v.x)<4.75&&Math.abs(v.z)<7.25&&!(v.x>2&&v.z>-.1&&v.z<4.1)?v:null
+ return v&&clearance(v.x,v.z)>=0?v:null
 }
 function act(v){
  if(v===orb){spinning=!spinning;orb.rotation.y+=.4}
@@ -272,13 +324,14 @@ const enter=document.querySelector('button')
 navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(ok){enter.disabled=false;enter.textContent='Enter VR'}}).catch(()=>{})
 enter.onclick=async()=>{try{
  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
- session.addEventListener('end',()=>{camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
+ session.addEventListener('end',()=>{rig.rotation.y=0;turnReady=true;keys.clear();camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);rig.position.set(0,0,6.9)})
  await renderer.xr.setSession(session)
 }catch(e){enter.textContent='Retry VR · '+e.name}}
 let last=0
 renderer.setAnimationLoop(ms=>{
  const t=ms*.001
  if(spinning)orb.rotation.y+=Math.min(.05,t-last)
+ walk(Math.max(0,Math.min(.05,t-last)),renderer.xr.getSession())
  last=t
  flames.uniforms.clock.value=t
  fire.intensity=8+1.2*Math.sin(t*12)+Math.sin(t*21)
