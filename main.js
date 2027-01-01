@@ -108,7 +108,7 @@ const box=(x,y,z,w,h,d,m,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p)
 const ring=(x,y,z,r,t,m,p)=>mesh(new T.TorusGeometry(r,t,6,64),m,x,y,z,p)
 function rod(a,b,r,m,p){
  const u=new T.Vector3(...a),v=new T.Vector3(...b),mid=u.clone().lerp(v,.5)
- const obj=mesh(new T.CylinderGeometry(r,r,u.distanceTo(v),10),m,...mid.toArray(),p)
+ const obj=mesh(new T.CylinderGeometry(r,r,u.distanceTo(v),p===undefined&&a[2]<-5&&a[1]<2&&r>.026?24:10),m,...mid.toArray(),p)
  obj.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.sub(u).normalize());return obj
 }
 function paint(draw,lit=false){
@@ -260,8 +260,29 @@ for(let s of [-1,1]){
 
 
 
-rod([3,0,2],[3,.78,2],.14,gold);rod([3,.74,2],[3,.82,2],.64,oak)
-rod([3,.82,2],[3,1.3,2],.07,gold)
+// Turned walnut pedestal and an engraved compass rose.
+function turn(y,h,r1,r2,m){
+ mesh(new T.CylinderGeometry(r2,r1,h,48),m,3,y+h/2,2)
+}
+for(const part of [[0,.055,.38,.38,oak],[.055,.025,.36,.36,gold],[.08,.12,.34,.122,oak],[.2,.34,.12,.082,oak],[.54,.16,.082,.29,oak],[.7,.05,.45,.6,oak],[.75,.067,.64,.64,oak],[.817,.008,.632,.632,gold],[.825,.01,.61,.61,oak],[.835,.038,.19,.15,gold],[.873,.027,.15,.134,ink],[.90,.17,.064,.033,gold]]){
+ turn(...part)
+}
+for(const [y,r] of [[.21,.14],[.25,.134],[.54,.103],[.74,.59],[.77,.647],[.804,.647]]){
+ turn(y,.012,r,r,gold)
+}
+for(const r of [.21,.28,.49,.54,.555])ring(3,.838,2,r,.0035,gold).rotation.x=pi/2
+for(let i=0;i<72;i++){
+ const a=tau*i/72,pt=(r,t)=>[3+r*Math.cos(t),.839,2+r*Math.sin(t)]
+ rod(pt(.536,a),pt(i%3?.52:.49,a),.0027,gold)
+ if(i%6===0)for(const s of [-1,1])rod(pt(i%18?.405:.489,a),pt(.213,a+s*.18),.0036,gold)
+}
+for(const s of [-1,1]){
+ const z=2+s*.47
+ rod([3,.84,z],[3,1.33,z],.018,gold)
+ bead(3,1.33,z,.036)
+}
+turn(.98,.017,.06,.06,gold)
+ring(3,1.33,2,.475,.012,gold).rotation.y=pi/2
 const orb=new T.Group();scene.add(orb);orb.position.set(3,1.33,2)
 for(let i=0;i<5;i++){const r=ring(0,0,0,.45-i*.035,.015,gold,orb);r.rotation.set(i*.63,i*.42,0)}
 mesh(new T.SphereGeometry(.12),new T.MeshBasicMaterial({color:0xffcf76}),0,0,0,orb)
@@ -274,9 +295,87 @@ for(let i=0;i<22;i++){
 }
 box(0,.92,-6,4.6,.14,1.1,oak)
 for(let x of [-2,2])box(x,.45,-6,.55,.9,.94,oak)
-for(let i=0;i<6;i++)box(-1.45,1+i*.084,-6,.56,.08,.37,i%2?ink:oak).rotation.y=i*.28
-for(let i=0;i<3;i++)rod([1.4,1.62,-6],[1.4+.35*Math.sin(i*tau/3),1,-6+.35*Math.cos(i*tau/3)],.034,gold)
-rod([.9,1.4,-5.8],[1.95,1.9,-6.2],.11,gold)
+// Engraved star atlas and brass instruments on the observing desk.
+for(const [x,z,w,d,y] of [[-1.45,-6,1.02,.76,.993],[1.4,-6,1.42,1.04,.993],[-.653,-6.21,.255,.24,1.008],[3,2,.53,.53,.837]]){
+ mesh(new T.PlaneGeometry(w,d),contact,x,y,z,scene).rotation.x=-pi/2
+}
+const atlas=paint(a=>{
+ const g=a.createRadialGradient(512,512,0,512,512,690)
+ g.addColorStop(0,'#28415a');g.addColorStop(1,'#081522')
+ a.fillStyle=g;a.fillRect(0,0,1024,1024)
+ a.strokeStyle='#e2be76';a.lineWidth=3
+ for(const n of [14,25,48])a.strokeRect(n,n,1024-n*2,1024-n*2)
+ a.translate(512,512)
+ for(const r of [80,160,240,320,385,400,448]){
+  a.lineWidth=r>=385?3:1;a.beginPath();a.arc(0,0,r,0,tau);a.stroke()
+ }
+ a.font='23px Georgia';a.fillStyle='#ffe6a7';a.textAlign='center'
+ for(let j=0;j<144;j++){
+  a.rotate(tau/144);a.beginPath();a.moveTo(400,0);a.lineTo(j%6?411:444,0);a.stroke()
+  if(j%6===0){a.fillText(j/6+'h',0,-417);a.beginPath();a.moveTo(0,0);a.lineTo(385,0);a.stroke()}
+ }
+ let seed=73
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let j=0;j<920;j++){
+  const r=380*Math.sqrt(rand()),q=tau*rand()
+  a.beginPath();a.arc(r*Math.cos(q),r*Math.sin(q),.7+3.3*rand()**4,0,tau);a.fill()
+ }
+})
+box(0,.996,-5.98,1.68,.012,.93,0x18312d)
+for(const s of [-1,1]){
+ box(0,1.004,-5.98+s*.43,1.61,.004,.006,gold)
+ box(s*.804,1.004,-5.98,.006,.004,.86,gold)
+ for(let j=0;j<4;j++){
+  const y=.126+j*.213
+  box(s*2,y,-5.506,.508,.19,.058,oak)
+  framePanel(s*2,y,-5.47,.448,.14,.012,ink)
+  bead(s*2,y,-5.437,.028)
+ }
+}
+box(0,.96,-5.446,4.55,.009,.009,gold)
+box(0,.79,-5.61,3.48,.124,.13,oak)
+for(let i=0;i<3;i++)box((i-1)*.34,1.005+i*.002,-5.98,.32,.003,.64,0xc29a62).rotation.y=.09*i
+box(-.1,1.016,-5.98,.76,.007,.76,atlas).rotation.y=-.105
+// Dividers and ink bottle
+for(const s of [-1,1])rod([.44,1.032,-6.18],[.47+s*.124,1.032,-5.82],.009,gold)
+bead(.44,1.034,-6.18,.028)
+const bottle=0x081c29
+for(const [h,r,m] of [[0,.079,bottle],[.068,.062,bottle],[.1,.036,gold]]){
+ rod([-.653,1.003+h,-6.21],[-.653,1.003+h+(h===0?.068:.033),-6.21],r,m)
+}
+rod([-.65,1.12,-6.21],[-.79,1.51,-6.28],.007,gold)
+const feather=mesh(new T.SphereGeometry(.05,12,10),0xe8ce9b,-.773,1.455,-6.27)
+feather.scale.set(.82,3,.2);feather.rotation.set(-.17,0,.345)
+ // Raised leather covers, recessed page blocks and ribbed spines.
+for(let i=0;i<6;i++){
+ const x=-1.45+.025*Math.sin(2*i),y=1.035+i*.09,z=-6+.018*Math.cos(i)
+ const w=.65-i*.034,m=[0x4d1d17,0x132c30,0x33223d][i%3]
+ box(x,y,z,w-.03,.064,.393,0xbfa277)
+ for(const s of [-1,1])box(x,y+s*.038,z,w,.012,.43,m)
+ rod([x-w/2,y,z+.196],[x+w/2,y,z+.196],.044,m)
+ for(const k of [-.42,-.32,.32,.42])rod([x+w*k,y,z+.196],[x+w*k+.012,y,z+.196],.046,gold)
+ box(x,y,z+.241,.19,.049,.005,ink)
+ for(const s of [-1,1])box(x,y+.022*s,z+.245,.187,.003,.004,gold)
+}
+// Tripod with ferrules, pivot and a stepped optical tube.
+for(let i=0;i<3;i++){
+ const leg=t=>[1.4+.41*t*Math.sin(i*tau/3),1.55-.55*t,-6+.41*t*Math.cos(i*tau/3)]
+ rod(leg(0),leg(1),.032,oak)
+ for(const k of [0,.58,.93])rod(leg(k),leg(k+.07),.036,gold)
+ rod(leg(.58),[1.4,1.21,-6],.011,gold)
+}
+rod([1.4,1.49,-6],[1.4,1.65,-6],.067,gold)
+rod([1.4,1.64,-6.15],[1.4,1.64,-5.85],.059,ink)
+bead(1.4,1.64,-5.84,.067)
+const axis=t=>[1.4+t,1.64+t*.43,-6-t*.38]
+for(const [a,b,r,m] of [[-.76,-.62,.041,ink],[-.65,-.38,.055,gold],[-.4,.34,.088,0x422518],[.32,.62,.11,gold],[.615,.664,.128,ink],[.664,.669,.108,0x184861]]){
+ rod(axis(a),axis(b),r,m)
+}
+for(const t of [-.75,-.68,-.405,-.36,-.06,.052,.25,.31,.58,.625]){
+ rod(axis(t),axis(t+.022),t<-.5?.05:t<.26?.099:t>.6?.131:.115,gold)
+}
+rod([1.15,1.68,-5.91],[1.64,1.89,-6.096],.028,gold)
+for(const k of [-.17,.17]){const v=axis(k);rod(v,[v[0],v[1]+.15,v[2]],.017,ink)}
 for(let s of [-1,1]){
  box(s*3.92,3.1,-7.5,.34,6.2,.47,oak)
  for(let i=0;i<24;i++){
@@ -355,7 +454,7 @@ for(let z of [.52,3.48])for(let dz of [-.15,.15]){
  for(let h of [.31,.45,2.16,2.34])rod([4.46,h,z+dz],[4.46,h+.09,z+dz],.175,gold)
 }
 for(let i=0;i<9;i++)rod([4.75,.29,1.1+i*.18],[5.22,.56,1.43+i*.18],.095,oak)
-for(let h of [.35,.43,.76,.83])rod([3,h,2],[3,h+.028,2],h>.7?.645:.2,gold)
+
 for(let i=0;i<48;i++){
  const a=i*tau/48
  rod([.42*Math.sin(a),.42*Math.cos(a),0],[.456*Math.sin(a),.456*Math.cos(a),0],.004,gold,orb)
@@ -578,7 +677,7 @@ const rows=[
 function drawPanel(){
  ctx.fillStyle='#101a26';ctx.fillRect(0,0,900,840)
  ctx.strokeStyle='#bf9354';ctx.lineWidth=3;ctx.strokeRect(14,14,872,812)
- ctx.fillStyle='#ffdfaa';ctx.font='58px Georgia';ctx.fillText('Library settings',65,96)
+ ctx.fillStyle='#ffdfaa';ctx.font='58px Georgia';ctx.fillText('Library settings',65,96);ctx.font='30px Georgia';ctx.fillText(document.title.split(' · ').pop(),730,88)
  ctx.font='bold 25px sans-serif';ctx.fillStyle='#b0c7da';ctx.fillText('LOCOMOTION',66,161)
  rows.forEach((row,i)=>{
   const y=192+i*121,active=row.active?.()
