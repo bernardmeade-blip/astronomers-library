@@ -23,3 +23,8 @@ Rain falls on the glass. Separate towers stand in front of the mountain panorama
 The translucent hands follow the Quest controllers. These are stylised open and gripping poses, without optical finger tracking. Find the blue crystal wand on the rest at the front of the window desk. Point from within five metres until the ray turns cyan, then squeeze and release the side grip to take it. You can also reach within 28 cm of the handle and squeeze. Tap that grip again to send the wand back. The trigger on the wand hand casts a small bolt while the free hand retains its normal controls. Both triggers operate the settings panel when open.
 
 Try hitting the brass armillary sphere beside the fireplace. On desktop press E to equip or return the wand, drag to look and click to cast. Return it to resume click teleportation.
+
+## Running and spell impacts
+Click the left stick while moving to run at 3.15 m/s. Centre the stick to stop running. Hold Shift with WASD on desktop. The guided spiral keeps its usual speed.
+
+Bolts travel at 21 m/s and stop at the glass. A candle hit scatters wax and embers. The candle reforms after 20 seconds. Open Library settings with Y or M to mute spell sounds. Recoil feedback depends on controller support.

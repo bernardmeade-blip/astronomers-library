@@ -153,8 +153,8 @@ for(const s of [-1,1])box(s*4.9,5,-8,2.2,10,.36,stone)
 box(0,.425,-8,7.6,.85,.36,stone)
 box(0,9.225,-8,7.6,1.55,.36,stone)
 box(0,.83,-7.94,7.85,.13,.62,stone)
-mesh(new T.PlaneGeometry(7.6,1.91),windowMat,0,7.495,-7.94,scene)
-mesh(new T.PlaneGeometry(7.6,5.7),rainMat,0,3.7,-7.94,scene)
+const upperGlass=mesh(new T.PlaneGeometry(7.6,1.91),windowMat,0,7.495,-7.94,scene)
+const glass=mesh(new T.PlaneGeometry(7.6,5.7),rainMat,0,3.7,-7.94,scene)
 box(0,6.55,-7.93,7.65,.095,.19,ink)
 for(let i=0;i<=7;i++){
  const x=(i/7-.5)*7.6
@@ -665,6 +665,23 @@ for(const x of [-.286,.075]){
  ring(x,1.146,rest.z,.032,.005,gold).rotation.y=pi/2
  for(const z of [-.038,.038])bead(x,1.062,rest.z+z,.008)
 }
+// Recessed stone panelling and gilded quatrefoils below the window.
+for(let i=-3;i<=3;i++){
+ const x=i*7.6/7
+ framePanel(x,.42,-7.79,.98,.61,.062,stone)
+ framePanel(x,.42,-7.75,.87,.50,.014,gold)
+ for(let j=0;j<4;j++)ring(x+.105*Math.cos(j*pi/2),.42+.105*Math.sin(j*pi/2),-7.725,.106,.013,gold)
+ bead(x,.42,-7.706,.041)
+}
+for(let i=0;i<=7;i++){
+ const x=(i/7-.5)*7.6
+ for(const y of [1.12,5.49])rod([x,y,-7.94],[x,y+.025,-7.94],.103,gold)
+ for(const side of [-1,1]){
+  const a=x+side*.09
+  rod([a,1.13,-7.94],[a,1.37,-7.94],.012,gold)
+  bead(a,1.376,-7.94,.021)
+ }
+}
 const solids=[]
 for(const [m,objects] of batches.values()){
  const gs=objects.map(o=>{o.updateMatrix();return o.geometry.applyMatrix4(o.matrix)})
@@ -720,19 +737,19 @@ function move(dx,dz,advance){
  if(clearance(x,z+dz)>=Math.min(0,clearance(x,z)))rig.position.z+=dz
 }
 const keys=new Set(),eyePos=new T.Vector3(),forward=new T.Vector3()
-let turnReady=true
+let running=false,stickDown=false,turnReady=true
 window.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey)keys.add(e.code)})
 window.addEventListener('keyup',e=>keys.delete(e.code))
 window.addEventListener('blur',()=>keys.clear())
 function walk(dt,session){
- let side=0,ahead=0,turn=0
+ let side=0,ahead=0,turn=0,pressed=false
  if(session){
   if(session.visibilityState!=='visible')return
   for(const src of session.inputSources){
    const axes=src.gamepad?.axes
    if(!axes||axes.length<2)continue
    const i=axes.length>=4?2:0
-   if(src.handedness==='left'){side=axes[i];ahead=-axes[i+1]}
+   if(src.handedness==='left'){side=axes[i];ahead=-axes[i+1];pressed=!!src.gamepad.buttons?.[3]?.pressed}
    if(src.handedness==='right')turn=axes[i]
   }
  }else{
@@ -742,6 +759,10 @@ function walk(dt,session){
  if(Math.abs(turn)<.35)turnReady=true
  const snap=turnReady&&Math.abs(turn)>.72
  const length=Math.hypot(side,ahead)
+ if(!session)running=keys.has('ShiftLeft')||keys.has('ShiftRight')
+ else if(pressed&&!stickDown&&length>.16)running=true
+ stickDown=pressed
+ if(length<=.16||mode==='Teleport'||stair)running=false
  if(!snap&&length<=.16)return
  // The application camera is parented to the rig and tracks the headset in XR.
  camera.getWorldPosition(eyePos)
@@ -757,17 +778,19 @@ function walk(dt,session){
  forward.y=0
  if(forward.lengthSq()<.001)return
  forward.normalize()
- const step=(stair?1.35:1.6)*dt*(Math.min(length,1)-.16)/(.84*length)
+ const step=(stair?1.35:running?3.15:1.6)*dt*(Math.min(length,1)-.16)/(.84*length)
  const dx=step*(ahead*forward.x-side*forward.z)
  const dz=step*(ahead*forward.z+side*forward.x)
  move(dx,dz,step*ahead*.72)
 }
 // Settings are local to this browser. Each row owns its action.
 const modes=['Both','Walk','Teleport']
+let sound=true
 let mode='Both', lightning=true, held=false
 try{
  const saved=JSON.parse(localStorage.getItem('library.settings')||'{}')
  if(modes.includes(saved.mode))mode=saved.mode
+ sound=saved.sound!==false
  lightning=saved.lightning!==false
 }catch{}
 const canvas=document.createElement('canvas')
@@ -785,6 +808,7 @@ const rows=[
   mode=name;toggle(false)
  }})),
  {label:'Lightning',active:()=>lightning,run(){lightning=!lightning}},
+ {label:'Spell sounds',active:()=>sound,run(){sound=!sound;if(sound)unlock()}},
  {label:'Resume',run:()=>toggle(false)}
 ]
 function drawPanel(){
@@ -793,15 +817,15 @@ function drawPanel(){
  ctx.fillStyle='#ffdfaa';ctx.font='58px Georgia';ctx.fillText('Library settings',65,96);ctx.font='30px Georgia';ctx.fillText(document.title.split(' · ').pop(),730,88)
  ctx.font='bold 25px sans-serif';ctx.fillStyle='#b0c7da';ctx.fillText('LOCOMOTION',66,161)
  rows.forEach((row,i)=>{
-  const y=192+i*121,active=row.active?.()
-  ctx.fillStyle=active?'#654929':'#203247';ctx.fillRect(60,y,780,101)
-  ctx.font='39px sans-serif';ctx.fillStyle='#fff2d8';ctx.fillText(row.label,95,y+64)
-  ctx.textAlign='right';ctx.fillText(i===3?(active?'On':'Off'):active?'Selected':'',805,y+64);ctx.textAlign='left'
+  const y=192+i*101,active=row.active?.()
+  ctx.fillStyle=active?'#654929':'#203247';ctx.fillRect(60,y,780,87)
+  ctx.font='39px sans-serif';ctx.fillStyle='#fff2d8';ctx.fillText(row.label,95,y+57)
+  ctx.textAlign='right';ctx.fillText((i===3||i===4)?(active?'On':'Off'):active?'Selected':'',805,y+57);ctx.textAlign='left'
  })
  ui.needsUpdate=true
 }
 function toggle(show=!panel.visible){
- panel.visible=show;keys.clear();drag=null
+ running=false;panel.visible=show;keys.clear();drag=null
  document.querySelector('aside').hidden=show
  if(!show)return
  camera.getWorldPosition(panel.position)
@@ -824,10 +848,10 @@ window.addEventListener('keydown',e=>{
 function selectRow(hit){
  if(!hit?.uv)return
  const x=hit.uv.x*900,y=(1-hit.uv.y)*840-192
- const row=rows[Math.floor(y/121)]
- if(x<60||x>840||!row||y%121>101)return
+ const row=rows[Math.floor(y/101)]
+ if(x<60||x>840||!row||y%101>87)return
  row.run();drawPanel()
- try{localStorage.setItem('library.settings',JSON.stringify({mode,lightning}))}catch{}
+ try{localStorage.setItem('library.settings',JSON.stringify({mode,lightning,sound}))}catch{}
 }
 let spinning=false
 function target(){
@@ -902,6 +926,12 @@ for(let i=0;i<3;i++){
 }
 mesh(new T.OctahedronGeometry(.022),crystal,0,0,-.51,wand).scale.z=1.85
 mesh(new T.IcosahedronGeometry(.021),crystal,0,0,.109,wand)
+// A fluted gold setting holds the luminous crystal.
+for(let i=0;i<5;i++){
+ const x=Math.cos(i*tau/5),y=Math.sin(i*tau/5)
+ rod([x*.009,y*.009,-.464],[x*.024,y*.024,-.505],.003,brass,wand)
+ rod([x*.024,y*.024,-.505],[x*.012,y*.012,-.53],.002,brass,wand)
+}
 const gleam=new T.Sprite(new T.SpriteMaterial({map:glow,color:0x48eaff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
 gleam.position.z=-.51;wand.add(gleam)
 let owner=null
@@ -924,53 +954,165 @@ equip(null)
 function aimedAtWand(r){
  return !owner&&!panel.visible&&!stair&&r.origin.distanceTo(rest)<5&&r.intersectsBox(gripZone)
 }
-const shots=[],sparks=[]
+const shots=[],sparks=[],bursts=[]
 const starGeo=new T.IcosahedronGeometry(1,0)
-const violet=new T.MeshBasicMaterial({color:0xb494ff})
-const burstMat=new T.SpriteMaterial({map:glow,color:0x59dfff,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
-function scatter(p,n,speed){
- for(let i=0;i<n&&sparks.length<100;i++){
-  const mote=mesh(starGeo,i%3?crystal:violet,p.x,p.y,p.z,scene)
-  const velocity=new T.Vector3().randomDirection().multiplyScalar(speed*(.35+rnd()))
-  sparks.push({mote,velocity,life:.22+rnd()*.31})
+const burstMat=new T.SpriteMaterial({map:glow,color:0x69cdff,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+const shockGeo=new T.RingGeometry(.94,1,48)
+const tailGeo=new T.ConeGeometry(.035,1,8)
+tailGeo.rotateX(-pi/2);tailGeo.translate(0,0,.5)
+const trailMat=new T.MeshBasicMaterial({color:0x65abff,transparent:true,opacity:.65,blending:T.AdditiveBlending,depthWrite:false})
+const impactLight=new T.PointLight(0x87bbff,0,4.2)
+scene.add(impactLight)
+const debris=new T.InstancedMesh(starGeo,new T.MeshBasicMaterial(),320)
+debris.frustumCulled=false;debris.count=0;scene.add(debris)
+const particle=new T.Object3D(),tone=new T.Color()
+const axisZ=new T.Vector3(0,0,1)
+let audio,noiseBuffer
+function unlock(){
+ if(!sound||!window.AudioContext)return
+ try{
+  if(!audio){
+   audio=new AudioContext()
+   noiseBuffer=audio.createBuffer(1,audio.sampleRate*.6,audio.sampleRate)
+   const a=noiseBuffer.getChannelData(0)
+   for(let i=0;i<a.length;i++)a[i]=rnd()*2-1
+  }
+  if(audio.state==='suspended')audio.resume().catch(()=>{})
+ }catch{}
+}
+window.addEventListener('pointerdown',unlock)
+window.addEventListener('keydown',unlock)
+function effect(hit,distance=0){
+ if(!sound||audio?.state!=='running'||!noiseBuffer)return
+ const now=audio.currentTime,span=hit?.46:.17
+ const gain=audio.createGain(),filter=audio.createBiquadFilter(),noise=audio.createBufferSource()
+ noise.buffer=noiseBuffer;filter.type='lowpass'
+ filter.frequency.setValueAtTime(hit?4600:7200,now)
+ filter.frequency.exponentialRampToValueAtTime(hit?120:630,now+span)
+ gain.gain.setValueAtTime(0,now)
+ gain.gain.linearRampToValueAtTime((hit?.37:.14)/(1+.1*distance),now+.005)
+ gain.gain.exponentialRampToValueAtTime(.0001,now+span)
+ noise.connect(filter).connect(gain).connect(audio.destination)
+ const thud=audio.createOscillator()
+ thud.frequency.setValueAtTime(hit?155:830,now)
+ thud.frequency.exponentialRampToValueAtTime(hit?36:96,now+span*.58)
+ thud.connect(gain);thud.start();noise.start();thud.stop(now+span);noise.stop(now+span)
+}
+function scatter(p,n,speed,normal=null,waxChip=false){
+ for(let i=0;i<n&&sparks.length<320;i++){
+  const v=new T.Vector3().randomDirection()
+  if(normal&&v.dot(normal)<0)v.reflect(normal)
+  v.multiplyScalar(speed*(.22+rnd()))
+  const life=(waxChip?.6:.22)+rnd()*.47
+  sparks.push({p:p.clone(),v,life,max:life,waxChip,size:waxChip?.018+rnd()*.022:.006+rnd()*.012,
+   color:waxChip?0xffdda1:i%3===0?0xff9834:i%2?0xf2fbff:0x63bcff})
  }
 }
+function explode(b,candle){
+ const p=b.ball.position,normal=candle?b.dir.clone().negate():b.normal
+ if(candle){
+  candle.visible=false;candle.userData.cooldown=20
+  scatter(p,17,2.2,null,true)
+ }else if(b.spin){spinning=true;orb.rotation.y+=.6}
+ const flare=new T.Sprite(burstMat.clone())
+ flare.position.copy(p).addScaledVector(normal,.045);scene.add(flare)
+ const wave=mesh(shockGeo,new T.MeshBasicMaterial({color:candle?0xffbc51:0x92dcff,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),...flare.position.toArray(),scene)
+ wave.quaternion.setFromUnitVectors(axisZ,normal)
+ if(candle)flare.material.color.setHex(0xffad36)
+ bursts.push({wave,flare,age:0})
+ impactLight.position.copy(p).addScaledVector(normal,.34)
+ impactLight.color.setHex(candle?0xff9130:0x72bbff)
+ scatter(p,52,4.8,candle?null:normal)
+ effect(true,camera.getWorldPosition(new T.Vector3()).distanceTo(p))
+}
+const speed=21
 let lastCast=-Infinity
 function cast(aim){
  const now=performance.now()
- if(panel.visible||!owner||now-lastCast<220||shots.length>=8)return
+ if(panel.visible||!owner||now-lastCast<225||shots.length>=8)return
  lastCast=now
  wand.updateWorldMatrix(true,true)
  const origin=wand.localToWorld(new T.Vector3(0,0,-.544))
- const dir=aim?aim.at(12,new T.Vector3()).sub(origin).normalize():wand.getWorldDirection(new T.Vector3()).negate()
- // One scene intersection per cast, then advance by distance to avoid tunnelling.
+ // The tracked arm can reach through the glass. Start on the inside even at full reach.
+ if(origin.z<=-7.94&&Math.abs(origin.x)<=3.8&&origin.y>=.85&&origin.y<=8.45)origin.z=-7.93
+ const targetPoint=aim?new T.Raycaster(aim.origin,aim.direction,0,23).intersectObjects([...solids,glass,upperGlass],false)[0]?.point:null
+ const dir=aim?(targetPoint||aim.at(12,new T.Vector3())).sub(origin).normalize():wand.getWorldDirection(new T.Vector3()).negate()
+ if(aim){
+  for(const c of candles){
+   if(!c.visible)continue
+   const mid=c.position.clone();mid.y+=.2
+   if(aim.distanceToPoint(mid)<.24){dir.copy(mid).sub(origin).normalize();break}
+  }
+ }
+ // Static surfaces use the actual room meshes, including both panes.
  const trace=new T.Raycaster(origin,dir,0,23)
- const hit=trace.intersectObjects(solids,false)[0]
+ const hit=trace.intersectObjects([glass,upperGlass,...solids],false)[0]
  const sphereHit=trace.ray.intersectSphere(new T.Sphere(orb.position,.47),new T.Vector3())
  const dist=hit?.distance??23
  const spin=!!sphereHit&&sphereHit.distanceTo(origin)<dist
+ const normal=spin?sphereHit.clone().sub(orb.position).normalize():hit?hit.face.normal.clone().transformDirection(hit.object.matrixWorld):dir.clone().negate()
+ if(normal.dot(dir)>0)normal.negate()
  const ball=mesh(starGeo,crystal,...origin.toArray(),scene)
- ball.scale.setScalar(.041)
- const aura=new T.Sprite(burstMat);aura.scale.setScalar(13);ball.add(aura)
- shots.push({ball,dir,left:spin?sphereHit.distanceTo(origin):dist,spin})
- scatter(origin,5,.38)
+ ball.scale.setScalar(.053)
+ const aura=new T.Sprite(burstMat);aura.scale.setScalar(15);ball.add(aura)
+ const tail=mesh(tailGeo,trailMat,...origin.toArray(),scene)
+ tail.quaternion.setFromUnitVectors(axisZ,dir.clone().negate());tail.scale.z=.01
+ shots.push({ball,tail,dir,left:spin?sphereHit.distanceTo(origin):dist,spin,normal,travel:0})
+ scatter(origin,10,.95);effect(false)
+ const motor=owner.userData.pad?.hapticActuators?.[0]
+ if(motor?.pulse)motor.pulse(.62,65)?.catch?.(()=>{})
 }
+// Sweep each frame segment against the moving candles, even at low frame rates.
+const sweepRay=new T.Ray(),bounds=new T.Box3(),contactPoint=new T.Vector3()
 function animateMagic(t,dt){
- gleam.scale.setScalar(.20+.035*Math.sin(t*4))
+ gleam.scale.setScalar(.20+.035*Math.sin(t*4)+Math.max(0,1-(performance.now()-lastCast)/150)*.46)
+ for(const c of candles)if(!c.visible){
+  c.userData.cooldown-=dt
+  if(c.userData.cooldown<=0){c.visible=true;scatter(c.position,8,.44)}
+ }
  for(let i=shots.length-1;i>=0;i--){
-  const b=shots[i],step=Math.min(b.left,dt*8.5)
-  b.ball.position.addScaledVector(b.dir,step);b.left-=step
-  if(b.left<=0){
-   if(b.spin){spinning=true;orb.rotation.y+=.6}
-   scatter(b.ball.position,27,1.45);scene.remove(b.ball);shots.splice(i,1)
-  }else if(Math.random()<dt*48)scatter(b.ball.position,1,.18)
+  const b=shots[i],p=b.ball.position
+  let step=Math.min(b.left,dt*speed),victim=null
+  sweepRay.set(p,b.dir)
+  for(const c of candles){
+   if(!c.visible)continue
+   const {x,y,z}=c.position
+   bounds.min.set(x-.105,y-.05,z-.105);bounds.max.set(x+.105,y+.49,z+.105)
+   if(sweepRay.intersectBox(bounds,contactPoint)){
+    const d=bounds.containsPoint(p)?0:contactPoint.distanceTo(p)
+    if(d<=step){step=d;victim=c}
+   }
+  }
+  p.addScaledVector(b.dir,step);b.left-=step;b.travel+=step
+  b.tail.position.copy(p);b.tail.scale.z=Math.min(1.04,b.travel)
+  if(victim||b.left<=0){
+   explode(b,victim);scene.remove(b.ball,b.tail);shots.splice(i,1)
+  }else scatter(p,2,.33)
  }
- for(let i=sparks.length-1;i>=0;i--){
+ impactLight.intensity=0
+ for(let i=bursts.length-1;i>=0;i--){
+  const b=bursts[i],u=b.age/.38;b.age+=dt
+  if(u>=1){
+   scene.remove(b.flare,b.wave);b.flare.material.dispose();b.wave.material.dispose();bursts.splice(i,1);continue
+  }
+  b.flare.scale.setScalar(1.3+2.4*u);b.flare.material.opacity=(1-u)**3
+  b.wave.scale.setScalar(.07+.61*(1-(1-u)**3));b.wave.material.opacity=.76*(1-u)**2
+  if(i===bursts.length-1)impactLight.intensity=10*(1-u)**4
+ }
+ for(let i=0;i<sparks.length;i++){
   const s=sparks[i];s.life-=dt
-  if(s.life<=0){scene.remove(s.mote);sparks.splice(i,1);continue}
-  s.velocity.y-=dt*1.6;s.mote.position.addScaledVector(s.velocity,dt)
-  s.mote.scale.setScalar(.032*s.life)
+  if(s.life<=0){sparks.splice(i--,1);continue}
+  s.v.multiplyScalar(Math.exp(-dt*(s.waxChip?.4:2.1)));s.v.y-=dt*9.81;s.p.addScaledVector(s.v,dt)
+  if(s.p.y<.035){s.p.y=.035;s.v.y=Math.abs(s.v.y)*.31}
+  const f=s.life/s.max,r=s.size*Math.min(1,f*4)
+  particle.position.copy(s.p);particle.scale.set(r,r,s.waxChip?r*1.5:r*(1+s.v.length()*1.6))
+  if(s.waxChip)particle.rotation.set(s.life*11,s.life*17,0)
+  else particle.quaternion.setFromUnitVectors(axisZ,contactPoint.copy(s.v).normalize())
+  particle.updateMatrix();debris.setMatrixAt(i,particle.matrix)
+  debris.setColorAt(i,tone.setHex(s.color).multiplyScalar(f))
  }
+ debris.count=sparks.length;debris.instanceMatrix.needsUpdate=true
+ if(debris.instanceColor)debris.instanceColor.needsUpdate=true
 }
 window.addEventListener('keydown',e=>{
  if(!e.repeat&&!panel.visible&&!renderer.xr.isPresenting&&e.code==='KeyE')equip(owner?null:camera)
@@ -987,7 +1129,7 @@ const hands=[0,1].map(i=>{
  const palm=mesh(poses[0],handMat,0,0,0,hand)
  const cuff=ring(.024,-.008,.074,.032,.0025,crystal,hand);cuff.scale.y=1.13
  let side=i===0?-1:1
- c.addEventListener('connected',e=>{side=e.data.handedness==='left'?-1:1})
+ c.addEventListener('connected',e=>{hand.userData.pad=e.data.gamepad;side=e.data.handedness==='left'?-1:1})
  c.addEventListener('disconnected',()=>{if(owner===hand)equip(null);hand.visible=false})
  function follow(){
   hand.visible=c.visible&&renderer.xr.isPresenting
