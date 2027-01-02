@@ -39,20 +39,21 @@ The display globes beside the doors have a decorative star field and a fictional
 
 You can also open or close any catalogue drawer by hitting its front with a spell. Each drawer operates independently.
 
-## Multiplayer (v0.16-dev)
+## Multiplayer (v0.17-dev)
 The stable solo release (`v0.14`) on `main` root is unchanged. Development builds are published under `/dev/` on GitHub Pages.
 
 ### Internet multiplayer (Photon Cloud)
-1. Create a free **Realtime** application in the [Photon Dashboard](https://dashboard.photonengine.com/) (free Dev tier supports 20 CCU — plenty for 3–10 players, zero server hosting). Optionally set the app's **Region Allowlist** (e.g. `au`) so all players land in the same cluster automatically.
-2. Open `/dev/?room=MERIDIAN`, select **Photon Cloud**, paste your Photon Realtime App ID (saved locally in the browser for future visits, or set `DEFAULT_PHOTON_APP_ID` in `multiplayer.js`), and click **Join room**.
-3. Click **Copy link** to share a one-click auto-join URL (`?room=...&mode=photon&auto=1`) with friends or send to a standalone Meta Quest 3 headset.
-4. Supports up to **10 concurrent players per room**. Late joiners automatically receive the room's current state via Photon room custom properties.
+1. Open `https://bernardmeade-blip.github.io/astronomers-library/dev/?room=MERIDIAN` on desktop or standalone Meta Quest 3.
+2. Optionally enter a display name (saved in browser storage), keep **Photon Cloud** (`Australia (au)` default), and click **Join room**.
+3. Click **Copy link** to share a one-tap auto-join URL (`?room=MERIDIAN&mode=photon&auto=1`) with friends or send to a Quest 3 headset.
+4. Supports up to **10 concurrent players per room**. Late joiners automatically receive the room's current state via Photon room custom properties. A custom Photon Realtime App ID can still be overridden under **Custom Photon App ID** or via `?appid=...`.
 
-### Local multi-tab testing (offline / no App ID)
+### Local multi-tab testing (offline)
 Serve this directory over HTTP (e.g. `python3 -m http.server 8000`). Open two desktop tabs at the same address, switch transport to **Local tabs**, enter the same room code and click **Join room** in each.
 
-### Synced in v0.16-dev
-- Player head, tracked Quest hands and held crystal wands (per-player personal wand, ~15 Hz when moving with stationary delta throttling).
+### Synced in v0.17-dev
+- Player head, tracked Quest hands, held crystal wands (per-player personal wand) and floating overhead player name badges.
+- Live Library vs Observatory participant breakdown in the HUD.
 - Spell bolts, impact shockwaves, sparks and floating candle hits/respawns.
 - Enchanted star dial & hinged observatory doors, all 9 lanterns, all 30 catalogue drawers, both display globes (spin, direction, illumination), fireplace flame colour and the brass armillary sphere.
 - In-VR multiplayer status and Join/Leave control inside the Library Settings panel (`Y` on Quest / `M` on desktop).

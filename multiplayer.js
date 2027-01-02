@@ -1,20 +1,20 @@
-// Transport-independent multiplayer layer for The Astronomer's Library (v0.16-dev).
+// Transport-independent multiplayer layer for The Astronomer's Library (v0.17-dev).
 // Supports:
 //   1. Photon Cloud (via @photonengine/realtime-core over WSS — true internet multiplayer, up to 10 players)
 //   2. Local BroadcastChannel (same-browser multi-tab fallback for offline/local testing)
 (function(global){
 "use strict";
 
-// Optional built-in Photon Realtime App ID. Leave empty to enter/save via UI or ?appid=...
-const DEFAULT_PHOTON_APP_ID="";
-const DEFAULT_PHOTON_REGION="";
+// Built-in Photon Realtime App ID (public client identifier for Photon Cloud).
+const DEFAULT_PHOTON_APP_ID="dc07e35d-9500-4357-ba4b-b933e5105eff";
+const DEFAULT_PHOTON_REGION="au";
 const PHOTON_PKG="@photonengine/realtime-core@6.0.1";
-const PHOTON_APP_VERSION="astronomers-library-v0.16";
+const PHOTON_APP_VERSION="astronomers-library-v0.17";
 const MAX_PLAYERS=10;
 const POSE_INTERVAL_MS=66;       // ~15 Hz when moving
 const IDLE_HEARTBEAT_MS=500;     // 2 Hz heartbeat when stationary
 const PEER_TIMEOUT_MS=10000;     // local BroadcastChannel peer timeout
-const STORAGE_KEY="library.mp.v16";
+const STORAGE_KEY="library.mp.v17";
 
 // Photon custom event codes (1..100)
 const EV_POSE=1;
@@ -22,8 +22,8 @@ const EV_SPELL=2;
 const EV_CANDLE=3;
 
 const REGIONS=[
- ["","Auto (Dashboard default)"],
  ["au","Australia (au)"],
+ ["auto","Auto (Dashboard)"],
  ["us","US East (us)"],
  ["usw","US West (usw)"],
  ["eu","Europe (eu)"],
@@ -46,6 +46,9 @@ function normalizeAppId(value){
 }
 function normalizeRegion(value){
  return String(value||"").trim().toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,12);
+}
+function normalizeName(value){
+ return String(value||"").replace(/[\r\n\t]/g," ").trim().slice(0,18);
 }
 function compare(a,b){
  return !b||a.clock>b.clock||a.clock===b.clock&&a.author>b.author;
@@ -115,10 +118,15 @@ function unpackPose(buf){
 function poseDeltaExceeded(a,b){
  if(a[0]!==b[0])return true;
  for(let i=1;i<29;i++){
-  const d=Math.abs(a[i]-b[i]);
-  if(d>0.0025)return true;
+  if(Math.abs(a[i]-b[i])>0.0025)return true;
  }
  return false;
+}
+
+function resolveExport(v){
+ if(typeof v==="string")return v;
+ if(!v||typeof v!=="object")return "";
+ return resolveExport(v.browser)||resolveExport(v.import)||resolveExport(v.default)||"";
 }
 
 // Dynamically load @photonengine/realtime-core from local vendor (if present) or jsDelivr/unpkg raw ESM.
@@ -139,16 +147,20 @@ async function loadPhotonSdk(){
     const res=await fetch(base+"package.json",{mode:"cors"});
     if(!res.ok)continue;
     const pkg=await res.json();
-    const dot=pkg.exports?.["."];
     const entryRel=
-     (typeof dot==="string"?dot:dot?.browser?.import||dot?.import||dot?.default)||
+     resolveExport(pkg.exports?.["."])||
+     resolveExport(pkg.exports)||
      pkg.module||pkg.main||"index.mjs";
-    const wasmExport=pkg.exports?.["./realtimecore.wasm"];
-    const wasmRel=
-     (typeof wasmExport==="string"?wasmExport:wasmExport?.default)||
-     entryRel.replace(/[^/]+$/,"realtimecore.wasm");
+    const explicitWasm=resolveExport(pkg.exports?.["./realtimecore.wasm"]);
+    const wasmRel=explicitWasm||entryRel.replace(/[^/]+$/,"realtimecore.wasm");
     const entryUrl=new URL(entryRel,base).href;
-    const wasmUrl=new URL(wasmRel,base).href;
+    let wasmUrl=new URL(wasmRel,base).href;
+    if(!explicitWasm){
+     try{
+      const head=await fetch(wasmUrl,{method:"HEAD",mode:"cors"});
+      if(!head.ok)wasmUrl="";
+     }catch{wasmUrl="";}
+    }
     const mod=await import(entryUrl);
     if(typeof mod.createRealtimeClient==="function"){
      return {mod,wasmUrl};
@@ -169,10 +181,11 @@ function loadSavedConfig(){
   return {
    appId:normalizeAppId(raw.appId),
    region:normalizeRegion(raw.region),
-   mode:raw.mode==="local"?"local":"photon"
+   mode:raw.mode==="local"?"local":"photon",
+   name:normalizeName(raw.name)
   };
  }catch{
-  return {appId:"",region:"",mode:"photon"};
+  return {appId:"",region:"",mode:"photon",name:""};
  }
 }
 function saveConfig(cfg){
@@ -187,10 +200,10 @@ function create(adapter){
  const inlineCfg=global.LIBRARY_MULTIPLAYER_CONFIG||{};
  const saved=loadSavedConfig();
 
- let mode=params.get("mode")==="local"?"local":params.get("mode")==="photon"?"photon":saved.mode;
+ let mode=params.get("mode")==="local"?"local":params.get("mode")==="photon"?"photon":saved.mode||"photon";
  let appId=normalizeAppId(params.get("appid")||params.get("photon")||inlineCfg.photonAppId||saved.appId||DEFAULT_PHOTON_APP_ID);
- let region=normalizeRegion(params.get("region")||inlineCfg.photonRegion||saved.region||DEFAULT_PHOTON_REGION);
- if(!appId&&params.get("mode")!=="photon")mode=saved.mode||"photon";
+ let region=normalizeRegion(params.get("region")||inlineCfg.photonRegion||saved.region||DEFAULT_PHOTON_REGION)||"au";
+ let playerName=normalizeName(params.get("name")||saved.name);
 
  let transport=null; // "local" | "photon" | null
  let connecting=false;
@@ -208,13 +221,17 @@ function create(adapter){
  // --- Build compact, non-intrusive HUD overlay ---
  const ui=document.createElement("section");
  ui.id="library-multiplayer";
+ const hasBuiltinAppId=!!DEFAULT_PHOTON_APP_ID;
  ui.innerHTML=
   '<div class="mp-head"><strong>Multiplayer</strong><span class="mp-badge" data-badge>Solo</span><button type="button" class="mp-toggle" data-act="collapse" aria-label="Collapse panel">–</button></div>'+
   '<div class="mp-body">'+
   '<div class="mp-row"><input data-field="room" aria-label="Room code" placeholder="Room code" maxlength="12" autocomplete="off"><button type="button" data-act="new">New</button><select data-field="mode" aria-label="Transport"><option value="photon">Photon Cloud</option><option value="local">Local tabs</option></select></div>'+
-  '<div class="mp-row mp-photon" data-photon-row><input data-field="appid" aria-label="Photon Realtime App ID" placeholder="Photon Realtime App ID" autocomplete="off" spellcheck="false"><select data-field="region" aria-label="Region">'+
+  '<div class="mp-row"><input data-field="name" aria-label="Display name" placeholder="Your name (optional)" maxlength="18" autocomplete="off"><select data-field="region" aria-label="Region" data-photon-el>'+
   REGIONS.map(([code,label])=>`<option value="${code}">${label}</option>`).join("")+
   '</select></div>'+
+  (hasBuiltinAppId
+   ?'<details class="mp-adv" data-photon-el><summary>Custom Photon App ID</summary><div class="mp-row"><input data-field="appid" aria-label="Photon Realtime App ID" placeholder="Default project App ID" autocomplete="off" spellcheck="false"></div></details>'
+   :'<div class="mp-row" data-photon-el><input data-field="appid" aria-label="Photon Realtime App ID" placeholder="Photon Realtime App ID" autocomplete="off" spellcheck="false"></div>')+
   '<div class="mp-row"><button type="button" data-act="join" class="mp-primary">Join room</button><button type="button" data-act="leave" hidden>Leave</button><button type="button" data-act="copy" hidden>Copy link</button></div>'+
   '<div role="status" class="mp-status">Solo mode · enter a room code to play together</div>'+
   '</div>';
@@ -232,11 +249,14 @@ function create(adapter){
   "#library-multiplayer .mp-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center}"+
   "#library-multiplayer input,#library-multiplayer select{background:#223040;color:#fff;border:1px solid #7d6243;border-radius:6px;padding:5px 7px;font:12px system-ui;min-width:0}"+
   "#library-multiplayer input[data-field=room]{width:96px;text-transform:uppercase;letter-spacing:.04em}"+
+  "#library-multiplayer input[data-field=name]{flex:1 1 120px}"+
   "#library-multiplayer input[data-field=appid]{flex:1 1 180px;font-family:ui-monospace,monospace;font-size:11px}"+
   "#library-multiplayer select{flex:0 1 auto}"+
   "#library-multiplayer button{padding:5px 9px;font:600 12px system-ui;border-radius:6px;border:0;background:#33475e;color:#fff1d5;cursor:pointer}"+
   "#library-multiplayer button.mp-primary{background:#ffd991;color:#28160c}"+
   "#library-multiplayer button:disabled,#library-multiplayer input:disabled,#library-multiplayer select:disabled{opacity:.55;cursor:default}"+
+  "#library-multiplayer details.mp-adv{margin-top:6px;font-size:11px;color:#b8c7d9}"+
+  "#library-multiplayer details.mp-adv summary{cursor:pointer;user-select:none}"+
   "#library-multiplayer .mp-status{color:#d3dccf;font-size:12px;margin-top:7px;line-height:1.35}";
 
  if(global.document){
@@ -245,10 +265,11 @@ function create(adapter){
  }
 
  const roomInput=ui.querySelector('[data-field="room"]');
+ const nameInput=ui.querySelector('[data-field="name"]');
  const modeSelect=ui.querySelector('[data-field="mode"]');
  const appIdInput=ui.querySelector('[data-field="appid"]');
  const regionSelect=ui.querySelector('[data-field="region"]');
- const photonRow=ui.querySelector('[data-photon-row]');
+ const photonEls=ui.querySelectorAll('[data-photon-el]');
  const badgeEl=ui.querySelector('[data-badge]');
  const statusEl=ui.querySelector('[role="status"]');
  const joinBtn=ui.querySelector('[data-act="join"]');
@@ -262,13 +283,37 @@ function create(adapter){
  ui.addEventListener("pointerup",e=>e.stopPropagation());
 
  modeSelect.value=mode;
- appIdInput.value=appId;
- regionSelect.value=REGIONS.some(([c])=>c===region)?region:"";
+ nameInput.value=playerName;
+ appIdInput.value=(appId&&appId!==DEFAULT_PHOTON_APP_ID)?appId:(hasBuiltinAppId?"":appId);
+ regionSelect.value=REGIONS.some(([c])=>c===region)?region:"au";
  const fromUrl=normalizeCode(params.get("room"));
  if(fromUrl)roomInput.value=fromUrl;
 
+ function effectiveAppId(){
+  return normalizeAppId(appIdInput.value)||appId||DEFAULT_PHOTON_APP_ID;
+ }
+ function effectiveRegion(){
+  const r=normalizeRegion(regionSelect.value);
+  return r==="auto"?"":r;
+ }
+ function effectiveName(fallback){
+  return normalizeName(nameInput.value)||fallback||"Observer";
+ }
+
+ function getRoomBreakdown(){
+  const localRoom=global.document?.body?.dataset?.room||"library";
+  let library=localRoom==="library"?1:0;
+  let observatory=localRoom==="observatory"?1:0;
+  for(const data of peers.values()){
+   if(data.pose?.roomId==="observatory")observatory++;
+   else library++;
+  }
+  return {library,observatory};
+ }
+
  function getSummary(){
   const count=transport==="photon"&&photonRoom?.isActive?photonRoom.playerCount:peers.size+1;
+  const rooms=getRoomBreakdown();
   return {
    connected:!!transport,
    connecting,
@@ -276,7 +321,8 @@ function create(adapter){
    room,
    count:transport?count:1,
    maxPlayers:MAX_PLAYERS,
-   region:photonRegionUsed||region||"",
+   region:photonRegionUsed||effectiveRegion()||"",
+   rooms,
    statusText:statusEl.textContent
   };
  }
@@ -289,8 +335,9 @@ function create(adapter){
  function show(customMessage=""){
   const active=!!transport||connecting;
   const isPhoton=modeSelect.value==="photon";
-  photonRow.hidden=!isPhoton;
+  for(const el of photonEls)el.hidden=!isPhoton;
   roomInput.disabled=active;
+  nameInput.disabled=active;
   modeSelect.disabled=active;
   appIdInput.disabled=active;
   regionSelect.disabled=active;
@@ -306,9 +353,10 @@ function create(adapter){
    statusEl.textContent=customMessage||`Connecting to Photon Cloud (${room})…`;
   }else if(transport==="photon"){
    const regTag=info.region?` · ${info.region}`:"";
+   const locTag=info.rooms.observatory>0?` (${info.rooms.library} Lib / ${info.rooms.observatory} Obs)`:"";
    badgeEl.textContent=`Photon ${info.count}/${MAX_PLAYERS}`;
    badgeEl.className="mp-badge live";
-   statusEl.textContent=customMessage||`Room ${room}${regTag} · ${info.count} of ${MAX_PLAYERS} online`;
+   statusEl.textContent=customMessage||`Room ${room}${regTag} · ${info.count}/${MAX_PLAYERS} online${locTag}`;
   }else if(transport==="local"){
    badgeEl.textContent=`Local ${info.count}`;
    badgeEl.className="mp-badge local";
@@ -316,9 +364,11 @@ function create(adapter){
   }else{
    badgeEl.textContent="Solo";
    badgeEl.className="mp-badge";
+   const targetRoom=normalizeCode(roomInput.value)||"a room";
    if(customMessage)statusEl.textContent=customMessage;
-   else if(isPhoton&&!normalizeAppId(appIdInput.value))statusEl.textContent="Solo mode · enter a Photon Realtime App ID or switch to Local tabs";
-   else statusEl.textContent="Solo mode · ready to join "+((normalizeCode(roomInput.value)||"a room"));
+   else if(isPhoton&&!effectiveAppId())statusEl.textContent="Solo mode · enter a Photon Realtime App ID or switch to Local tabs";
+   else if(isPhoton)statusEl.textContent=`Solo mode · Photon Cloud ready (${regionSelect.value}) · click Join for ${targetRoom}`;
+   else statusEl.textContent=`Solo mode · Local tabs ready · click Join for ${targetRoom}`;
   }
   notify();
  }
@@ -329,6 +379,16 @@ function create(adapter){
 
  function clearPeers(){
   for(const peerId of [...peers.keys()])dropPeer(peerId);
+ }
+
+ function setPeerName(peerId,name){
+  const clean=normalizeName(name);
+  if(!clean)return;
+  const entry=peers.get(peerId);
+  if(entry&&entry.name===clean)return;
+  if(entry)entry.name=clean;
+  else peers.set(peerId,{time:performance.now(),pose:null,name:clean});
+  adapter.setName?.(peerId,clean);
  }
 
  // --- Shared state helpers ---
@@ -363,12 +423,14 @@ function create(adapter){
   if(!m||typeof m.from!=="string"||m.from===id)return;
   if(m.kind==="bye"){dropPeer(m.from);show();return}
   if(m.kind==="hello"){
-   localSend({kind:"snapshot",to:m.from,records:[...shared.values()]});
+   if(m.name)setPeerName(m.from,m.name);
+   localSend({kind:"snapshot",to:m.from,records:[...shared.values()],name:effectiveName("Tab")});
    const p=adapter.capture();
-   if(p)localSend({kind:"pose",pose:Array.from(packPose(p))});
+   if(p)localSend({kind:"pose",pose:Array.from(packPose(p)),name:effectiveName("Tab")});
    return;
   }
   if(m.kind==="snapshot"&&m.to===id&&Array.isArray(m.records)){
+   if(m.name)setPeerName(m.from,m.name);
    m.records.forEach(applyRecord);
    return;
   }
@@ -384,10 +446,13 @@ function create(adapter){
   if(m.kind==="pose"){
    const pose=Array.isArray(m.pose)?unpackPose(m.pose):m.pose;
    if(pose&&adapter.validPose(pose)){
-    const known=peers.has(m.from);
-    peers.set(m.from,{time:performance.now(),pose});
+    const existing=peers.get(m.from);
+    const known=!!existing;
+    const prevRoom=existing?.pose?.roomId;
+    peers.set(m.from,{time:performance.now(),pose,name:m.name||existing?.name||""});
     adapter.receive(m.from,pose);
-    if(!known)show();
+    if(m.name)adapter.setName?.(m.from,normalizeName(m.name));
+    if(!known||prevRoom!==pose.roomId)show();
    }
   }
  }
@@ -398,13 +463,13 @@ function create(adapter){
    return;
   }
   try{
-   channel=new BroadcastChannel("astronomers-library-v16:"+code);
+   channel=new BroadcastChannel("astronomers-library-v17:"+code);
    channel.onmessage=localReceive;
    transport="local";
    room=code;
    hasPrevPose=false;
    roomInput.value=room;
-   localSend({kind:"hello"});
+   localSend({kind:"hello",name:effectiveName("Tab")});
    show();
   }catch(e){
    channel=null;transport=null;room="";
@@ -422,10 +487,10 @@ function create(adapter){
   connecting=true;
   room=code;
   roomInput.value=code;
-  show(`Loading Photon SDK…`);
+  show("Loading Photon SDK…");
   try{
    const {mod,wasmUrl}=await loadPhotonSdk();
-   if(!connecting)return; // cancelled while loading
+   if(!connecting)return;
    show(`Connecting to Photon Cloud (${code})…`);
    const opts={
     appId:validKey,
@@ -433,19 +498,23 @@ function create(adapter){
     protocol:"wss",
     disconnectTimeoutMs:20000,
     pingIntervalMs:1000,
-    autoPump:{intervalMs:25},
-    wasm:{url:wasmUrl}
+    autoPump:{intervalMs:25}
    };
+   if(wasmUrl)opts.wasm={url:wasmUrl};
    if(preferredRegion)opts.regionSelection="select";
    const client=await mod.createRealtimeClient(opts);
    if(!connecting){client.dispose();return}
    photonClient=client;
+   const myName=normalizeName(nameInput.value);
+   if(myName&&typeof client.setPlayerName==="function"){
+    try{client.setPlayerName(myName)}catch{}
+   }
 
    client.on("playerJoined",({player})=>{
     if(!player||player.number===client.localPlayer?.number)return;
     const peerKey="p"+player.number;
-    if(!peers.has(peerKey))peers.set(peerKey,{time:performance.now(),pose:null});
-    // Send our current pose promptly so the newcomer sees us immediately
+    const label=normalizeName(player.name)||`Observer ${player.number}`;
+    setPeerName(peerKey,label);
     const cur=adapter.capture();
     if(cur&&photonRoom?.isActive){
      try{client.sendEvent(EV_POSE,new Float32Array(packPose(cur)))}catch{}
@@ -485,10 +554,15 @@ function create(adapter){
     const pose=unpackPose(data);
     if(!pose||!adapter.validPose(pose))return;
     const peerKey="p"+senderNumber;
-    const known=peers.has(peerKey);
-    peers.set(peerKey,{time:performance.now(),pose});
+    const existing=peers.get(peerKey);
+    const known=!!existing;
+    const prevRoom=existing?.pose?.roomId;
+    const pl=photonRoom?.isActive?photonRoom.players?.find(p=>p.number===senderNumber):null;
+    const label=existing?.name||normalizeName(pl?.name)||`Observer ${senderNumber}`;
+    peers.set(peerKey,{time:performance.now(),pose,name:label});
     adapter.receive(peerKey,pose);
-    if(!known)show();
+    adapter.setName?.(peerKey,label);
+    if(!known||prevRoom!==pose.roomId)show();
    });
 
    client.onEvent(EV_SPELL,({senderNumber,data})=>{
@@ -502,7 +576,7 @@ function create(adapter){
    });
 
    if(preferredRegion){
-    // Photon Realtime Core manual region selection requires running availableRegions + connect concurrently.
+    // Photon Realtime Core manual region selection runs availableRegions() + connect() concurrently.
     const regionsPromise=client.availableRegions();
     const connectPromise=client.connect();
     const list=await regionsPromise;
@@ -528,7 +602,12 @@ function create(adapter){
    // Sync existing players & late-joiner room state immediately
    if(Array.isArray(joined.players)){
     for(const pl of joined.players){
-     if(pl.number!==client.localPlayer?.number)peers.set("p"+pl.number,{time:performance.now(),pose:null});
+     if(pl.number!==client.localPlayer?.number){
+      const peerKey="p"+pl.number;
+      const label=normalizeName(pl.name)||`Observer ${pl.number}`;
+      peers.set(peerKey,{time:performance.now(),pose:null,name:label});
+      adapter.setName?.(peerKey,label);
+     }
     }
    }
    applyPhotonProperties(joined.customProperties);
@@ -573,6 +652,15 @@ function create(adapter){
   show(message);
  }
 
+ function persistUiConfig(){
+  saveConfig({
+   appId:normalizeAppId(appIdInput.value),
+   region:normalizeRegion(regionSelect.value),
+   mode:modeSelect.value,
+   name:normalizeName(nameInput.value)
+  });
+ }
+
  function connect(code,opts={}){
   if(transport||connecting)stop();
   const normalized=normalizeCode(code??roomInput.value);
@@ -583,11 +671,16 @@ function create(adapter){
   }
   const chosenMode=opts.mode||modeSelect.value;
   modeSelect.value=chosenMode;
-  appId=normalizeAppId(opts.appId??appIdInput.value)||appId;
-  region=normalizeRegion(opts.region??regionSelect.value);
-  saveConfig({appId,region,mode:chosenMode});
+  if(opts.region!==undefined&&REGIONS.some(([c])=>c===opts.region))regionSelect.value=opts.region;
+  if(opts.name!==undefined)nameInput.value=normalizeName(opts.name);
+  const chosenKey=normalizeAppId(opts.appId)||effectiveAppId();
+  const chosenRegion=opts.region!==undefined?(opts.region==="auto"?"":normalizeRegion(opts.region)):effectiveRegion();
+  appId=chosenKey;
+  region=chosenRegion||"auto";
+  playerName=normalizeName(nameInput.value);
+  persistUiConfig();
   if(chosenMode==="local")connectLocal(normalized);
-  else connectPhoton(normalized,appId,region);
+  else connectPhoton(normalized,chosenKey,chosenRegion);
  }
 
  // --- Public scene-facing API ---
@@ -633,12 +726,11 @@ function create(adapter){
      const moved=!hasPrevPose||poseDeltaExceeded(packed,posePrev);
      if(moved||now-lastHeartbeat>=IDLE_HEARTBEAT_MS){
       lastPose=now;
-      if(!moved)lastHeartbeat=now;
-      else lastHeartbeat=now;
+      lastHeartbeat=now;
       posePrev.set(packed);
       hasPrevPose=true;
       if(transport==="local"){
-       localSend({kind:"pose",pose:Array.from(packed)});
+       localSend({kind:"pose",pose:Array.from(packed),name:effectiveName("Tab")});
       }else if(transport==="photon"&&photonClient&&photonRoom?.isActive){
        try{photonClient.sendEvent(EV_POSE,new Float32Array(packed))}catch{}
       }
@@ -662,20 +754,10 @@ function create(adapter){
   roomInput.focus();
   show();
  };
- modeSelect.onchange=()=>{
-  saveConfig({appId:normalizeAppId(appIdInput.value),region:normalizeRegion(regionSelect.value),mode:modeSelect.value});
-  show();
- };
- appIdInput.onchange=()=>{
-  appId=normalizeAppId(appIdInput.value);
-  saveConfig({appId,region:normalizeRegion(regionSelect.value),mode:modeSelect.value});
-  show();
- };
- regionSelect.onchange=()=>{
-  region=normalizeRegion(regionSelect.value);
-  saveConfig({appId:normalizeAppId(appIdInput.value),region,mode:modeSelect.value});
-  show();
- };
+ modeSelect.onchange=()=>{persistUiConfig();show()};
+ nameInput.onchange=()=>{playerName=normalizeName(nameInput.value);persistUiConfig()};
+ appIdInput.onchange=()=>{appId=effectiveAppId();persistUiConfig();show()};
+ regionSelect.onchange=()=>{region=normalizeRegion(regionSelect.value);persistUiConfig();show()};
  joinBtn.onclick=()=>connect(roomInput.value);
  leaveBtn.onclick=()=>stop();
  copyBtn.onclick=()=>{
@@ -683,10 +765,14 @@ function create(adapter){
   url.searchParams.set("room",room);
   url.searchParams.set("mode",transport||modeSelect.value);
   url.searchParams.set("auto","1");
+  url.searchParams.delete("name");
   if(transport==="photon"){
-   if(region)url.searchParams.set("region",region);
+   const reg=effectiveRegion();
+   if(reg&&reg!==DEFAULT_PHOTON_REGION)url.searchParams.set("region",reg);
    else url.searchParams.delete("region");
-   if(!DEFAULT_PHOTON_APP_ID&&appId)url.searchParams.set("appid",appId);
+   const customKey=normalizeAppId(appIdInput.value);
+   if(customKey&&customKey!==DEFAULT_PHOTON_APP_ID)url.searchParams.set("appid",customKey);
+   else url.searchParams.delete("appid");
   }
   global.navigator?.clipboard?.writeText(url.href).then(()=>{
    const prev=copyBtn.textContent;copyBtn.textContent="Copied!";
@@ -700,6 +786,12 @@ function create(adapter){
  roomInput.onkeydown=e=>{
   if(e.key==="Enter"&&!transport&&!connecting){e.preventDefault();connect(roomInput.value)}
  };
+ nameInput.onkeydown=e=>{
+  if(e.key==="Enter"&&!transport&&!connecting){e.preventDefault();connect(roomInput.value)}
+ };
+
+ // Refresh room counts when the local player crosses between library and observatory
+ global.addEventListener?.("library-room-change",()=>{if(transport)show()});
 
  function setOverlayVisible(visible){
   ui.hidden=!visible;
@@ -712,7 +804,7 @@ function create(adapter){
 
  show();
  if(params.get("auto")==="1"&&fromUrl){
-  if(modeSelect.value==="local"||normalizeAppId(appIdInput.value)){
+  if(modeSelect.value==="local"||effectiveAppId()){
    setTimeout(()=>connect(fromUrl),0);
   }
  }
@@ -739,6 +831,7 @@ global.LibraryMultiplayer={
  create,
  normalizeCode,
  normalizeAppId,
+ normalizeName,
  compare,
  packPose,
  unpackPose,
