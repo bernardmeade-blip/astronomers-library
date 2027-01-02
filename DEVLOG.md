@@ -6,7 +6,7 @@ This log records releases, architectural decisions, performance constraints, and
 
 - **Stable release (`v0.14`)**: `https://bernardmeade-blip.github.io/astronomers-library/`
   - Hosted from the root of `main`. **Never break or overwrite root files during dev work.**
-- **Development release (`v0.17-dev`)**: `https://bernardmeade-blip.github.io/astronomers-library/dev/?room=MERIDIAN`
+- **Development release (`v0.18-dev`)**: `https://bernardmeade-blip.github.io/astronomers-library/dev/?room=MERIDIAN`
   - Source development happens on branch `multiplayer-prototype`.
   - Built/playable dev files are mirrored into `/dev/` on `main` for GitHub Pages hosting.
   - Increment `version` in `build.cjs` on every published dev release.
@@ -29,60 +29,59 @@ This log records releases, architectural decisions, performance constraints, and
 - Enchanted star-dial double doors opening into the passage and circular observatory (`library` / `observatory` room tracking).
 
 ### v0.15-dev (`multiplayer-prototype` @ `8a06362`)
-- Introduced transport-independent `window.LibraryMultiplayer` boundary in `multiplayer.js` backed by local `BroadcastChannel` (same-browser multi-tab testing only).
-- Added initial remote avatar rendering (head, hands, wand) and synced door + lantern state.
-- Drafted cooperative mystery scenario 01 in `scenarios/missing-meridian-lens.md`.
+- Introduced transport-independent `window.LibraryMultiplayer` boundary in `multiplayer.js` backed by local `BroadcastChannel`.
+- Added initial remote avatar rendering and synced door + lantern state; drafted `scenarios/missing-meridian-lens.md`.
 
 ### v0.16-dev (`multiplayer-prototype` @ `7d39196`)
 - Added dual-transport Photon Realtime Core (`@photonengine/realtime-core@6.0.1`) + `BroadcastChannel` fallback.
 - Synced per-player wands, spell bolts/impacts, floating candles, all 30 catalogue drawers, both globes, hearth flame colour, armillary sphere, lanterns, and star-dial doors.
-- Batched remote avatar meshes with shared geometries, zero per-frame pose allocations, stationary delta throttling, and added an in-VR Multiplayer row to the Library Settings panel.
 - Vendored Three.js r180 ES modules in `vendor/three/` with dual bundled/ESM `build.cjs`.
 
-### v0.17-dev (Current)
-- **Live Photon Cloud configuration**:
-  - Configured built-in Photon Realtime App ID (`DEFAULT_PHOTON_APP_ID`) and default `au` (Australia) region in `multiplayer.js` so `/dev/?room=MERIDIAN` works with zero configuration on desktop and Quest 3 headsets.
-  - Moved custom App ID override into a collapsed **Custom Photon App ID** `<details>` section so the default HUD stays uncluttered.
-  - Updated **Copy link** to emit clean auto-join URLs (`?room=MERIDIAN&mode=photon&auto=1`) without exposing custom query clutter when using project defaults.
-  - Hardened `loadPhotonSdk()` with recursive `package.json` `exports` resolution (handles string or nested conditional `browser`/`import`/`default` entries and verifies `.wasm` availability).
-- **Player identity & room visibility**:
-  - Added optional **Display name** field (persisted in `localStorage`, sent via Photon `setPlayerName()` and local `hello`/`pose` packets, falling back to `Observer N`).
-  - Added lightweight floating overhead **name badges** (`256×64` cached `CanvasTexture` sprite, zero per-frame redraws) above remote avatars, hiding avatars until their first pose arrives.
-  - Added live **Library / Observatory** participant breakdown in the HUD status line whenever players split across rooms.
+### v0.17-dev (`multiplayer-prototype` @ `e120107`, published via PR #1 `08fb618`)
+- Configured built-in Photon Realtime App ID and Australia (`au`) default region; verified live remote multi-player test over Photon Cloud.
+- Added floating overhead name badges and hardened dynamic Photon SDK/WASM loader.
+
+### v0.18-dev (Current)
+- **Two-Step Start Screen Lobby & Clean In-Game Viewport (`multiplayer.js`, `main.js`)**:
+  - **Step 1 (Join Room)**: Atmospheric full-screen welcome card over the live scene for entering display name, room code, session mode (`Photon Cloud` / `Local Tabs` / `Explore Solo`), and region before entering the world.
+  - **Step 2 (Choose Your Scholar)**: Connects to the room first so players see the live participant roster and claim an **exclusive scholar avatar** in real time; taken avatars lock with `Taken · <Name>` and release automatically when a player switches or leaves (cleaned up by Master Client and validated against live `room.players`).
+  - **Clean gameplay screen**: Clicking **Enter Library** or **Enter VR** dismisses the Start Screen and hides the bottom `<aside>` title/instructions banner completely, leaving only a tiny top-left corner pill (`MERIDIAN · 2/10 · Menu (M)`).
+  - **Input focus guards**: Added `uiBlocksInput()` across `WASD`, `KeyE`, `KeyM`, `Escape`, and canvas pointer handlers so typing letters like `M` or `E` in a name never triggers in-game shortcuts, while `M` remains the in-game menu key.
+- **Fixed Display Name Sync & 10 Thematic Library Scholar Avatars (`multiplayer.js`, `main.js`)**:
+  - Fixed `"Observer 1"` fallback observed during live Photon testing by passing `connect({ username })`, broadcasting dedicated `EV_PROFILE = 4` events (`{ name, avatar, entered }`), and persisting `pn:<actor>` + `av:<avatarId>` in Photon `room.customProperties` for instant late-joiner sync.
+  - Replaced generic spheres with **10 distinct, Library-themed scholar archetypes** (*Celestial Archivist*, *Royal Astronomer*, *Brass Artificer*, *Star Cartographer*, *Chronicle Keeper*, *Lunar Scribe*, *Aether Alchemist*, *Optics Apprentice*, *Solstice Navigator*, *Night Watchman*), each with draped cloak shoulders, gilded collar/clasp, and unique headwear/eyewear (pointed hat, wide-brim hat, beret + spectacles, tricorn, hood, crescent circlet, craftsman cap + goggles, scholar mortarboard + monocle, astrolabe crown, hooded cowl + gorget) — all merged into 3 cached `BufferGeometry` meshes per archetype to preserve Quest 3 draw-call budgets.
+- **Photorealism, Textures & Observatory Detail (`main.js`)**:
+  - Enabled `ACESFilmicToneMapping` (`exposure = 1.08`), `maxAnisotropy` up to 8×, and a one-time procedural indoor **PMREM environment map** (`scene.environment`) for rich metallic brass, wrought iron, satin oak, and oxblood leather reflections with zero per-frame overhead.
+  - Upgraded `wood`, `ashlar`, `rug`, `brass`, `leather`, `iron`, `aged`, `dome`, and `tiles` to `MeshStandardMaterial`; rebuilt floor `tiles` with inlaid veined slate/marble flagstones, bevelled mortar lines, and a paired procedural roughness map.
+  - Added vaulted oak ceiling beams with gilded bosses, window desk brass hourglass & rolled star charts, 140 gently drifting golden dust motes (1 `THREE.Points` draw call), and a richly detailed **Observatory** (passage stone/brass arches, brass compass-rose floor inlay, 12 arched brass dome ribs + apex oculus ring, 4 halo-lit wall sconces with zero extra `PointLight`s, detailed Victorian refractor telescope with equatorial pier, setting circles, counterweight, finder scope & Meridian Lens collar, and a Keeper's worktable with open Maintenance Logbook and brass lamp).
 
 ---
 
 ## Key Architectural Decisions
 
 1. **Photon Realtime Core over Photon Fusion 3 Web / WebRTC**:
-   - `@photonengine/realtime-core` maps directly onto our existing transport-independent adapter, uses native WebAssembly over WSS, provides server-stored `room.customProperties` for instant late-joiner sync without writing or hosting backend code, and cleanly handles 10-player rooms through corporate/home NATs where WebRTC mesh struggles.
-   - Because Photon Realtime Core's JavaScript build does not support client-side Best Region pinging, `multiplayer.js` defaults to `au` via manual region selection (falling back automatically to the first allowed region if `au` isn't listed) and still allows switching to `Auto (Dashboard)` or other regions in the UI / `?region=...`.
-2. **Authoritative Caster + Server-Backed Room Properties**:
-   - Discrete toggles and puzzle triggers write to `room.customProperties`; `multiplayer.js` deduplicates echoes from the local client.
-   - Transient VFX (spell bolts, candle bursts) travel as custom events (`EV_POSE=1`, `EV_SPELL=2`, `EV_CANDLE=3`).
-3. **Zero-Config Quest 3 Onboarding**:
-   - Photon App IDs are public client identifiers required by browser clients. Embedding `DEFAULT_PHOTON_APP_ID` lets Quest 3 players join immediately via a bookmark or copied invite link without typing a UUID on a virtual keyboard.
+   - `@photonengine/realtime-core` runs natively in WebAssembly over WSS, requires zero hosted backend, and provides server-backed `room.customProperties` for late-joiner world state, player profiles (`pn:*`), and exclusive avatar locks (`av:*`).
+2. **Exclusive Avatar Locking with Deterministic Tie-Break**:
+   - Avatars are locked via `av:<id> = actorNumber` in `room.customProperties` and validated against live `room.players` so disconnected players never orphan an avatar. Simultaneous claims tie-break to the lower actor number.
+3. **Quest 3 Performance Discipline**:
+   - All new static geometry (ceiling beams, desk props, observatory dome ribs, telescope, Keeper's worktable) merges directly into existing `solids` batches (**0 extra draw calls**).
+   - Observatory sconces and desk lamp use emissive glass + additive sprite halos rather than adding new `PointLight`s.
+   - All 10 scholar avatars share cached merged geometries per archetype (3 draw calls for desktop avatars, max 6 for full VR avatars with hands + wand).
 
 ---
 
 ## Outstanding Work & Roadmap
 
-### Next Immediate Steps (v0.18-dev)
-1. **Live Quest 3 multi-headset playtest & tuning**:
-   - Verify 3–4 player Photon Cloud session on standalone Quest 3 headsets (latency, pose smoothing, spell hit feel, frame rate, region stability).
-   - Optionally vendor `@photonengine/realtime-core` (`index.mjs` + `realtimecore.wasm`) into `vendor/realtime-core/` so `/dev/` has zero third-party CDN runtime dependency.
-2. **Articulated remote VR hands & voice chat**:
-   - Pack local left/right index+grip curl values into `poseOut[29..30]` (already reserved in `multiplayer.js`) so remote VR players show pointing/gripping gestures.
+### Next Immediate Steps (v0.19-dev)
+1. **Implement *The Missing Meridian Lens* (`scenarios/missing-meridian-lens.md`)**:
+   - Wire interactive clue objects onto the newly built props: catalogue card on the window desk, clickable Maintenance Logbook on the Observatory Keeper's worktable, telescope Meridian Lens collar inspection, and the padded brass case (`M-17` / `QUARANTINE`) inside the right-hand bottom central catalogue drawer.
+   - Add facilitator/host controls (start scenario, private role cards delivered via targeted Photon events, clue reveals, hint ladder, safe reset) and readable in-VR parchment clue cards.
+2. **Articulated remote VR hands & spatial voice chat**:
+   - Pack local left/right index+grip curl values into `poseOut[29..30]` (reserved in `multiplayer.js`) so remote VR players show pointing/gripping gestures.
    - Add optional WebRTC group/spatial voice chat signalled via Photon custom events (`EV_VOICE`) with an in-VR mute toggle in the Library Settings panel.
-3. **Implement *The Missing Meridian Lens* (`scenarios/missing-meridian-lens.md`)**:
-   - Interactive clues in-world: catalogue card on the window desk, clickable observatory telescope maintenance log, keeper register, and padded brass case (`M-17` / `QUARANTINE`) inside the right-hand bottom central catalogue drawer.
-   - Facilitator/host controls (start scenario, private role assignment delivered via targeted Photon player events rather than public room properties, clue reveal, hint ladder, safe reset).
-   - Readable in-VR parchment clue cards / floating journal UI.
 
 ### Medium-Term Priorities
-4. **Photorealism & environmental detail**:
-   - Upgrade key interior materials (`MeshStandardMaterial` with subtle procedural roughness/metalness + baked environment cubemap/PMREM for realistic brass, glass, leather and stone highlights within Quest 3 GPU budget).
-   - Enrich the circular Observatory room (domed ceiling ribs, shuttered telescope slit showing night sky/conjunction, brass astrolabe/orrery, worktable, keeper's logbook, warm sconces).
-5. **Interconnected rooms & spatial expansion**:
-   - Design additional chambers branching off the library/observatory (e.g., Chart Room, Optical Workshop, Bell Tower) with room-scoped visibility culling so Quest 3 frame time remains constant as the world grows.
-   - Add articulated remote finger poses (pack left/right index+grip curl into `poseOut[29..30]`, already reserved in `multiplayer.js`) and subtle player badges/initials for quick identification in 4–10 player sessions.
+3. **Interconnected rooms & spatial expansion**:
+   - Add new chambers branching off the library/observatory (e.g., Chart Room, Optical Workshop, Bell Tower) with room-scoped visibility culling so Quest 3 frame time remains steady as the world grows.
+4. **Optional self-hosting of `@photonengine/realtime-core`**:
+   - Vendor `realtime-core` JS + `.wasm` into `vendor/realtime-core/` so `/dev/` has zero external CDN dependencies at runtime.

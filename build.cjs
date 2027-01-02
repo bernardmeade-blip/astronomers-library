@@ -1,4 +1,4 @@
-const version='v0.17-dev'
+const version='v0.18-dev'
 const fs=require('fs')
 const header=fs.readFileSync('header.txt','utf8').replaceAll('{{VERSION}}',version)
 const forceEsm=process.argv.includes('--esm')

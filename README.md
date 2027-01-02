@@ -39,24 +39,24 @@ The display globes beside the doors have a decorative star field and a fictional
 
 You can also open or close any catalogue drawer by hitting its front with a spell. Each drawer operates independently.
 
-## Multiplayer (v0.17-dev)
+## Multiplayer (v0.18-dev)
 The stable solo release (`v0.14`) on `main` root is unchanged. Development builds are published under `/dev/` on GitHub Pages.
 
-### Internet multiplayer (Photon Cloud)
+### Joining a session (Start Screen lobby)
 1. Open `https://bernardmeade-blip.github.io/astronomers-library/dev/?room=MERIDIAN` on desktop or standalone Meta Quest 3.
-2. Optionally enter a display name (saved in browser storage), keep **Photon Cloud** (`Australia (au)` default), and click **Join room**.
-3. Click **Copy link** to share a one-tap auto-join URL (`?room=MERIDIAN&mode=photon&auto=1`) with friends or send to a Quest 3 headset.
-4. Supports up to **10 concurrent players per room**. Late joiners automatically receive the room's current state via Photon room custom properties. A custom Photon Realtime App ID can still be overridden under **Custom Photon App ID** or via `?appid=...`.
+2. **Step 1 — Join Room**: Enter your display name (you can freely type `M`, `E`, `W`, etc. without triggering in-game shortcuts) and room code, keep **Photon Cloud (`Australia (au)`)**, and click **Join Room** (or **Explore Solo**).
+3. **Step 2 — Choose Your Scholar**: Pick from **10 exclusive Library & Observatory scholar avatars** (*Celestial Archivist*, *Royal Astronomer*, *Brass Artificer*, *Star Cartographer*, *Chronicle Keeper*, *Lunar Scribe*, *Aether Alchemist*, *Optics Apprentice*, *Solstice Navigator*, *Night Watchman*). Avatars already selected by other players in the room lock in real time and free up automatically when a player leaves.
+4. Click **Enter Library** or **Enter VR**. The Start Screen and bottom title/instructions disappear cleanly, leaving only a compact corner session pill (`M` on desktop or `Y` on Quest opens the in-world menu).
+5. Use **Copy Invite Link** to share a room link (`?room=MERIDIAN&mode=photon&auto=1`). Supports up to **10 concurrent players per room**.
 
 ### Local multi-tab testing (offline)
-Serve this directory over HTTP (e.g. `python3 -m http.server 8000`). Open two desktop tabs at the same address, switch transport to **Local tabs**, enter the same room code and click **Join room** in each.
+Serve this directory over HTTP (e.g. `python3 -m http.server 8000`). Open two desktop tabs at the same address, switch mode to **Local Tabs**, enter the same room code, choose different scholar avatars and click **Enter Library** in each.
 
-### Synced in v0.17-dev
-- Player head, tracked Quest hands, held crystal wands (per-player personal wand) and floating overhead player name badges.
-- Live Library vs Observatory participant breakdown in the HUD.
-- Spell bolts, impact shockwaves, sparks and floating candle hits/respawns.
-- Enchanted star dial & hinged observatory doors, all 9 lanterns, all 30 catalogue drawers, both display globes (spin, direction, illumination), fireplace flame colour and the brass armillary sphere.
-- In-VR multiplayer status and Join/Leave control inside the Library Settings panel (`Y` on Quest / `M` on desktop).
+### Highlights in v0.18-dev
+- Two-step Start Screen lobby with reliable display-name sync (`EV_PROFILE` + Photon room properties) and exclusive 10-avatar claiming.
+- Clean in-game viewport (no persistent title or instructions overlay once inside the library) and input focus guards so typing never triggers game keys.
+- Upgraded PBR materials (`MeshStandardMaterial` + procedural PMREM indoor reflection map + ACES filmic tone mapping), inlaid veined stone flagstones, vaulted ceiling beams, desk hourglass & rolled charts, atmospheric golden dust motes, and a detailed Victorian Observatory with brass dome ribs, compass rose floor, refractor telescope and Keeper's worktable.
+- Synced per-player wands, spell bolts & impacts, floating candles, enchanted doors, all 9 lanterns, all 30 catalogue drawers, both display globes, fireplace flame colour and the brass armillary sphere.
 
-See `DEVLOG.md` for architecture notes, Quest 3 performance budgets, and upcoming work (cooperative mystery scenario, spatial voice, photorealism and new rooms).
+See `DEVLOG.md` for architecture notes, Quest 3 performance budgets, and upcoming work.
 
