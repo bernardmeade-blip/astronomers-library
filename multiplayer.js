@@ -285,9 +285,9 @@ function create(adapter){
  // --- Styles for Start Screen Lobby + Minimal In-Game Pill ---
  const css=document.createElement("style");
  css.textContent=
-  "#library-lobby{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 35%,rgba(14,20,33,.72),rgba(7,9,17,.92));backdrop-filter:blur(7px);color:#fff1d5;font:14px system-ui;overflow-y:auto}"+
+  "#library-lobby{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-start;justify-content:center;padding:16px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 35%,rgba(14,20,33,.72),rgba(7,9,17,.92));backdrop-filter:blur(7px);color:#fff1d5;font:14px system-ui;overflow-y:auto}"+
   "#library-lobby[hidden]{display:none}"+
-  ".lb-card{width:min(760px,100%);background:rgba(16,24,36,.94);border:1px solid #a9814d;border-radius:18px;padding:24px 26px;box-shadow:0 18px 54px #000b}"+
+  ".lb-card{width:min(760px,100%);margin:auto;box-sizing:border-box;background:rgba(16,24,36,.94);border:1px solid #a9814d;border-radius:18px;padding:24px 26px;box-shadow:0 18px 54px #000b}"+
   ".lb-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}"+
   ".lb-title{font:normal clamp(24px,4vw,36px) Georgia,serif;color:#ffdfaa;margin:0;letter-spacing:.03em}"+
   ".lb-ver{font:600 12px system-ui;padding:3px 9px;border-radius:999px;background:#253548;color:#ffd991}"+
