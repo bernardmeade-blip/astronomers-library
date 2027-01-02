@@ -1722,6 +1722,20 @@ function makeLibraryAdapter(){
   return out;
  }
  function isTransform(p){return Array.isArray(p)&&p.length===7&&p.every(Number.isFinite)&&p.slice(0,3).every(n=>Math.abs(n)<100)&&p.slice(3).every(n=>Math.abs(n)<=1.01)}
+ function makeBadge(label){
+  const c=document.createElement('canvas');c.width=256;c.height=64;
+  const g=c.getContext('2d');
+  g.fillStyle='rgba(17,25,35,0.84)';
+  g.strokeStyle='#c99b56';g.lineWidth=3;
+  g.beginPath();g.roundRect(6,8,244,48,14);g.fill();g.stroke();
+  g.fillStyle='#fff1d5';g.font='bold 26px system-ui,sans-serif';
+  g.textAlign='center';g.textBaseline='middle';
+  g.fillText(label,128,33,224);
+  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
+  const sp=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  sp.scale.set(.56,.14,1);sp.visible=false;
+  return sp;
+ }
  function createAvatar(id){
   let hue=0;for(const ch of id)hue=(hue*31+ch.charCodeAt(0))%360;
   const mat=new T.MeshPhongMaterial({color:new T.Color().setHSL(hue/360,.68,.65),emissive:new T.Color().setHSL(hue/360,.5,.14),transparent:true,opacity:.75,depthWrite:false});
@@ -1732,8 +1746,8 @@ function makeLibraryAdapter(){
   handA.add(new T.Mesh(geos.handGeo,mat));
   handB.add(new T.Mesh(geos.handGeo,mat));
   remoteWand.add(new T.Mesh(geos.wandShaft,mat),new T.Mesh(geos.wandTip,crystal));
-  handA.visible=handB.visible=remoteWand.visible=false;
-  const entry={root,mat,parts:[head,handA,handB,remoteWand],target:null,first:true};
+  head.visible=handA.visible=handB.visible=remoteWand.visible=false;
+  const entry={root,mat,parts:[head,handA,handB,remoteWand],badge:null,label:'',target:null,first:true};
   avatars.set(id,entry);
   return entry;
  }
@@ -1777,6 +1791,15 @@ function makeLibraryAdapter(){
   validPose(p){return p&&['library','observatory'].includes(p.roomId)&&Array.isArray(p.parts)&&p.parts.length===4&&isTransform(p.parts[0])&&p.parts.slice(1).every(v=>v===null||isTransform(v))},
   validate,
   apply,
+  setName(id,label){
+   if(!label)return;
+   const a=avatars.get(id)||createAvatar(id);
+   if(a.label===label)return;
+   if(a.badge){a.badge.material.map.dispose();a.badge.material.dispose();a.root.remove(a.badge);}
+   a.label=label;
+   a.badge=makeBadge(label);
+   a.root.add(a.badge);
+  },
   receive(id,p){const a=avatars.get(id)||createAvatar(id);a.target=p.parts;},
   receiveSpell(id,s){
    spellOrigin.set(s[0],s[1],s[2]);
@@ -1786,7 +1809,12 @@ function makeLibraryAdapter(){
    spawnBolt(spellOrigin,spellDir,true);
   },
   receiveCandle(id,index,cooldown){hitCandle(index,cooldown,false);},
-  remove(id){const a=avatars.get(id);if(!a)return;a.mat.dispose();scene.remove(a.root);avatars.delete(id);},
+  remove(id){
+   const a=avatars.get(id);if(!a)return;
+   a.mat.dispose();
+   if(a.badge){a.badge.material.map.dispose();a.badge.material.dispose();}
+   scene.remove(a.root);avatars.delete(id);
+  },
   frame(dt){
    const alpha=1-Math.exp(-Math.max(0,dt)*16);
    for(const a of avatars.values())if(a.target){
@@ -1798,6 +1826,11 @@ function makeLibraryAdapter(){
      const snap=a.first||obj.position.distanceTo(scratchPos)>3||obj.userData.wasHidden;
      obj.position.lerp(scratchPos,snap?1:alpha);
      obj.quaternion.slerp(scratchQuat,snap?1:alpha);
+    }
+    if(a.badge){
+     const head=a.parts[0];
+     a.badge.visible=head.visible;
+     if(head.visible)a.badge.position.set(head.position.x,head.position.y+.30,head.position.z);
     }
     for(let index=0;index<4;index++)a.parts[index].userData.wasHidden=!a.parts[index].visible;
     a.first=false;
