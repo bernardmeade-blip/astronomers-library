@@ -39,6 +39,23 @@ The display globes beside the doors have a decorative star field and a fictional
 
 You can also open or close any catalogue drawer by hitting its front with a spell. Each drawer operates independently.
 
-## Multiplayer prototype (v0.15-dev branch)
-The live solo version on main is unchanged. Serve this branch over HTTP (e.g. python -m http.server 8000). Open two desktop browser tabs at the same local address, reload both to start from a fresh scene, enter the same room code and click Join local test in each. Walk away from the shared spawn point in one tab to see the other player's translucent head. In VR, tracked hands and held wands are included in presence data, but require actual headset testing. Open the door or toggle a lantern in one tab to check the other tab; late joiners receive previously shared door and lamp updates while a participant remains. Leave returns to solo mode; reload to reset scene state.
-This transport uses BroadcastChannel, which only works between tabs in the same browser profile and origin. It is NOT cross-device or Internet multiplayer. Session codes isolate tests but provide no authentication. The scene adapter (capture, receive, apply, frame, remove) is ready to be connected to a real Photon transport once a Fusion 3 App ID and SDK integration are available. Not yet synced: spell projectiles, drawers, globes, candle state, voice, persistent sessions. No Photon traffic or credentials are involved.
+## Multiplayer (v0.16-dev)
+The stable solo release (`v0.14`) on `main` root is unchanged. Development builds are published under `/dev/` on GitHub Pages.
+
+### Internet multiplayer (Photon Cloud)
+1. Create a free **Realtime** application in the [Photon Dashboard](https://dashboard.photonengine.com/) (free Dev tier supports 20 CCU — plenty for 3–10 players, zero server hosting). Optionally set the app's **Region Allowlist** (e.g. `au`) so all players land in the same cluster automatically.
+2. Open `/dev/?room=MERIDIAN`, select **Photon Cloud**, paste your Photon Realtime App ID (saved locally in the browser for future visits, or set `DEFAULT_PHOTON_APP_ID` in `multiplayer.js`), and click **Join room**.
+3. Click **Copy link** to share a one-click auto-join URL (`?room=...&mode=photon&auto=1`) with friends or send to a standalone Meta Quest 3 headset.
+4. Supports up to **10 concurrent players per room**. Late joiners automatically receive the room's current state via Photon room custom properties.
+
+### Local multi-tab testing (offline / no App ID)
+Serve this directory over HTTP (e.g. `python3 -m http.server 8000`). Open two desktop tabs at the same address, switch transport to **Local tabs**, enter the same room code and click **Join room** in each.
+
+### Synced in v0.16-dev
+- Player head, tracked Quest hands and held crystal wands (per-player personal wand, ~15 Hz when moving with stationary delta throttling).
+- Spell bolts, impact shockwaves, sparks and floating candle hits/respawns.
+- Enchanted star dial & hinged observatory doors, all 9 lanterns, all 30 catalogue drawers, both display globes (spin, direction, illumination), fireplace flame colour and the brass armillary sphere.
+- In-VR multiplayer status and Join/Leave control inside the Library Settings panel (`Y` on Quest / `M` on desktop).
+
+See `DEVLOG.md` for architecture notes, Quest 3 performance budgets, and upcoming work (cooperative mystery scenario, spatial voice, photorealism and new rooms).
+
